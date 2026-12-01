@@ -1869,36 +1869,40 @@
     s.q.forEach((q) => {
       if (!(q.id in s.results) && q.type !== "translate" && q.type !== "write") unfilled0++;
     });
-    if (!auto && unfilled0 > 0) {
-      if (!confirm("还有 " + unfilled0 + " 题未作答，确认交卷？未答题将按错误计分。")) return false;
-    }
-    let unfilled = 0;
-    s.q.forEach((q) => {
-      if (!(q.id in s.results)) {
-        // 范文学习类（翻译/写作）：未看也算过，不扣分
-        if (q.type === "translate" || q.type === "write") {
-          s.results[q.id] = true;
-        } else {
-          s.results[q.id] = false;
-          unfilled++;
-          record(q, false);
+    const doSubmit = function () {
+      let unfilled = 0;
+      s.q.forEach((q) => {
+        if (!(q.id in s.results)) {
+          // 范文学习类（翻译/写作）：未看也算过，不扣分
+          if (q.type === "translate" || q.type === "write") {
+            s.results[q.id] = true;
+          } else {
+            s.results[q.id] = false;
+            unfilled++;
+            record(q, false);
+          }
         }
-      }
-    });
-    s.examSubmitted = true;
-    s.unansweredAtSubmit = unfilled;
-    s.end = null;
-    stopExamTimer();
-    saveExamHistory(s);
-    // 交卷成功：清除草稿，避免下次启动又自动跳回本场
-    try {
-      localStorage.removeItem("gxzsb.session");
-      localStorage.removeItem("gxzsb.dailySession");
-    } catch(e) {}
-    if (auto) toastLite("考试时间到，已自动交卷" + (unfilled ? "（" + unfilled + " 道未答按错）" : ""));
-    go("report");
-    render();
-    return true;
+      });
+      s.examSubmitted = true;
+      s.unansweredAtSubmit = unfilled;
+      s.end = null;
+      stopExamTimer();
+      saveExamHistory(s);
+      // 交卷成功：清除草稿，避免下次启动又自动跳回本场
+      try {
+        localStorage.removeItem("gxzsb.session");
+        localStorage.removeItem("gxzsb.dailySession");
+      } catch(e) {}
+      if (auto) toastLite("考试时间到，已自动交卷" + (unfilled ? "（" + unfilled + " 道未答按错）" : ""));
+      go("report");
+      render();
+      return true;
+    };
+    if (!auto && unfilled0 > 0) {
+      confirmModal("确认交卷", "还有 " + unfilled0 + " 题未作答，确认交卷？未答题将按错误计分。", doSubmit, { okText: "确认交卷" });
+      return false;
+    }
+    return doSubmit();
   }
 
   function viewPractice() {
@@ -5492,15 +5496,16 @@ function formulaFilter() {
     }
 
     if (act === "clear-offline-cache") {
-      if (!confirm("清除离线题库缓存？\n\n下次刷题需重新联网加载题库，但本地学习进度不受影响。")) return;
-      try {
-        if (window.caches) {
-          const keys = await caches.keys();
-          await Promise.all(keys.filter(k => k.indexOf("gxzsb-") === 0).map(k => caches.delete(k)));
-        }
-        toastLite("离线缓存已清除");
-      } catch (e) { toastLite("清除失败：" + (e.message || e)); }
-      refreshOfflineStat();
+      confirmModal("清除离线缓存", "下次刷题需重新联网加载题库，但本地学习进度不受影响。", async function () {
+        try {
+          if (window.caches) {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter(k => k.indexOf("gxzsb-") === 0).map(k => caches.delete(k)));
+          }
+          toastLite("离线缓存已清除");
+        } catch (e) { toastLite("清除失败：" + (e.message || e)); }
+        refreshOfflineStat();
+      }, { okText: "清除" });
       return;
     }
 
@@ -6140,8 +6145,10 @@ function formulaFilter() {
     } else if (act === "school-goto") {
       const href = t.getAttribute("data-href");
       const label = t.getAttribute("data-label") || "学校官网";
-      if (href && confirm("即将离开本站前往「" + label + "」官网，请核对专业信息，以官方发布为准。是否继续？")) {
-        window.open(href, "_blank", "noopener");
+      if (href) {
+        confirmModal("离开本站", "即将前往「" + label + "」官网，请核对专业信息，以官方发布为准。是否继续？", function () {
+          window.open(href, "_blank", "noopener");
+        }, { okText: "继续前往" });
       }
     } else if (act === "wrong-subj") {
       state.wrongSubj = t.getAttribute("data-v");
@@ -6149,11 +6156,11 @@ function formulaFilter() {
       render();
     } else if (act === "remove-wrong") {
       const id = t.getAttribute("data-id");
-      if (confirm("确定把这道题移出错题本？")) {
+      confirmModal("移出错题本", "确定把这道题移出错题本？", function () {
         delete state.wrong[id];
         save(LS.wrong, state.wrong);
         render();
-      }
+      });
     } else if (act === "master-wrong") {
       const id = t.getAttribute("data-id");
       const w = state.wrong[id];
@@ -6387,31 +6394,33 @@ function formulaFilter() {
       hideNav();
       go("login"); render();
     } else if (act === "reset-study") {
-      if (!confirm("重置学习记录？（做题/错题/收藏/笔记/打卡将清空，并同步到已登录的其它设备；主题与登录状态保留）")) return;
-      const resetAt = resetLearningData();
-      if (activeUser()) {
-        // 立即推送空学习数据 + resetAt，手机等设备下次拉取会清空而不是合并回旧数据
-        pushProgress(emptyStudyPayload(resetAt, load("gxzsb.nick", null)));
-      }
-      toastLite("学习记录已重置（已登录设备将自动同步）");
-      render();
+      confirmModal("重置学习记录", "做题/错题/收藏/笔记/打卡将清空，并同步到已登录的其它设备；主题与登录状态保留。", function () {
+        const resetAt = resetLearningData();
+        if (activeUser()) {
+          // 立即推送空学习数据 + resetAt，手机等设备下次拉取会清空而不是合并回旧数据
+          pushProgress(emptyStudyPayload(resetAt, load("gxzsb.nick", null)));
+        }
+        toastLite("学习记录已重置（已登录设备将自动同步）");
+        render();
+      }, { okText: "重置" });
     } else if (act === "clear") {
-      if (!confirm("清除本机全部数据？（含主题、备份与学习记录；登录会话也会结束；若已登录将同步清空云端进度）")) return;
-      const u = activeUser();
-      try {
-        Object.keys(localStorage).forEach((k) => {
-          if (k.indexOf("gxzsb") === 0) localStorage.removeItem(k);
+      confirmModal("清除本机全部数据", "含主题、备份与学习记录；登录会话也会结束；若已登录将同步清空云端进度。此操作不可撤销。", function () {
+        const u = activeUser();
+        try {
+          Object.keys(localStorage).forEach((k) => {
+            if (k.indexOf("gxzsb") === 0) localStorage.removeItem(k);
+          });
+        } catch (e) {}
+        const clearCloud = u && sb
+          ? sb.from("progress").delete().eq("user_id", u.id).then(function () {
+              return sb.auth.signOut();
+            }).catch(function () { return sb.auth.signOut(); })
+          : (sb ? sb.auth.signOut() : Promise.resolve());
+        Promise.resolve(clearCloud).finally(function () {
+          state.user = null;
+          location.reload();
         });
-      } catch (e) {}
-      const clearCloud = u && sb
-        ? sb.from("progress").delete().eq("user_id", u.id).then(function () {
-            return sb.auth.signOut();
-          }).catch(function () { return sb.auth.signOut(); })
-        : (sb ? sb.auth.signOut() : Promise.resolve());
-      Promise.resolve(clearCloud).finally(function () {
-        state.user = null;
-        location.reload();
-      });
+      }, { okText: "全部清除" });
     } else if (act === "report") go("report");
     else if (act === "exam-info") go("exam-info");
     else if (act === "ai-deepseek" || act === "ai-doubao" || act === "ai-copy") {
