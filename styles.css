@@ -211,8 +211,10 @@ body.boot-loading .shell { padding: 32px 16px; }
 
 /* 「我的」页头像卡：浅色用品牌渐变，深色降饱和降亮度，避免整块面板过亮刺眼；
    头像圆改用半透明白，不再和紫色底撞成两种蓝紫 */
-.me-hero { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
-[data-theme="dark"] .me-hero { background: linear-gradient(135deg, #3f43c4, #6a45c9); }
+/* 双类选择器提升特异性：.card 基础背景在本规则之后定义，单类 .me-hero 会被 .card 的白底覆盖，
+   浅色模式下白字落在白底上整块隐形，表现为「我的」页顶部空白卡；用 .card.me-hero 确保渐变与白字生效 */
+.card.me-hero { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
+[data-theme="dark"] .card.me-hero { background: linear-gradient(135deg, #3f43c4, #6a45c9); }
 .me-avatar {
   width: 52px; height: 52px; border-radius: 50%;
   background: rgba(255, 255, 255, 0.2);

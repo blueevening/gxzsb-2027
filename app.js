@@ -4448,7 +4448,6 @@ function formulaFilter() {
       return `<div class="card" style="padding:32px 18px;text-align:center">
         <div class="wb-loading-dots" aria-hidden="true"><i></i><i></i><i></i></div>
         <div style="font-size:14px;color:var(--text-sub);margin-top:4px">正在加载词库…</div>
-        <div class="muted" style="font-size:12px;margin-top:6px">首次进入需下载约 150KB，之后秒开</div>
       </div>`;
     }
     var S = window.WORDS.getStats();
