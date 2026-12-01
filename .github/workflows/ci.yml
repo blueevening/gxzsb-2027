@@ -25,6 +25,8 @@ jobs:
             if ! node --check "$f"; then echo "::error::syntax failed $f"; fail=1; fi
           done
           exit $fail
+      - name: Check version consistency
+        run: node scripts/check-version.js
       - name: Lint question bank
         run: node scripts/lint-bank.js
       - name: Smoke tests
