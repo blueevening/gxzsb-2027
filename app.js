@@ -2025,7 +2025,7 @@
             : q.blanks
             ? (q.blanks || []).map((blank, bIdx) => {
                 const userAns = s['sel_' + bIdx] || '';
-                const isCorrect = done && matchAns(blank.answer, userAns);
+                const isCorrect = done && matchAns(blank, userAns);
                 return `<div style="margin:14px 0;padding:14px;background:var(--bg-soft);border-radius:10px;border-left:3px solid var(--primary)">
                   <div style="font-weight:600;margin-bottom:8px;font-size:14px">空 ${bIdx + 1} / 5</div>
                   <div style="font-size:15px;line-height:1.8;margin-bottom:10px">${mathHtml(blank.context || blank.hint || '')}</div>
@@ -2328,7 +2328,7 @@
         const val = (box ? box.value : "").trim().toLowerCase();
         if (!val) { toastLite(`请填写第${i+1}空`); return; }
         s['sel_' + i] = val;
-        if (matchAns(blanks[i].answer, val)) correct++;
+        if (matchAns(blanks[i], val)) correct++;
       }
       const ok = correct === blanks.length;
       s.submitted = true;
