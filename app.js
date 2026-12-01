@@ -611,6 +611,7 @@
         el.id = "qaToast";
         el.className = "qa-toast";
         el.setAttribute("role", "status");
+        el.setAttribute("aria-live", "polite");
         document.body.appendChild(el);
       }
       el.textContent = String(msg || "");
@@ -2047,11 +2048,11 @@
                 if (isSubj && inExam) return "";
                 // 范文学习模式：直接展示译文/范文，无评分无自评
                 if (isSubj) {
-                  return `<div class="feedback ok">✓ 已学习（范文/译文已在上方展示）</div>`;
+                  return `<div role="status" class="feedback ok">✓ 已学习（范文/译文已在上方展示）</div>`;
                 }
                 // 模拟考模式：只显示对错条，不显示参考答案/自评/错因
                 if (inExam) {
-                  return `<div class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 回答正确" : "✕ 回答错误"}</div>`;
+                  return `<div role="status" class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 回答正确" : "✕ 回答错误"}</div>`;
                 }
                 const sc = s.scores && s.scores[q.id] != null ? s.scores[q.id] : null;
                 // 阅读大题：显示答对了几题/几空
@@ -2107,8 +2108,8 @@
                   extra += `<div class="ref-answer"><b>参考答案：</b>${mathHtml(String(Array.isArray(q.answer) ? q.answer.join(" / ") : q.answer).slice(0, 120))}</div>`;
                 }
                 const bar = showSmart
-                  ? `<div class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 当前判定为答对" : "✕ 当前判定为需加强"}${ok && okRun >= 3 ? ` · 🔥 连对 ${okRun}` : ""}${sc != null ? " · 智能评分 " + Math.round(sc * 100) + "%" : ""}</div>`
-                  : `<div class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 回答正确" : "✕ 回答错误"}${ok && okRun >= 3 ? ` · 🔥 连对 ${okRun}` : ""}</div>`;
+                  ? `<div role="status" class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 当前判定为答对" : "✕ 当前判定为需加强"}${ok && okRun >= 3 ? ` · 🔥 连对 ${okRun}` : ""}${sc != null ? " · 智能评分 " + Math.round(sc * 100) + "%" : ""}</div>`
+                  : `<div role="status" class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 回答正确" : "✕ 回答错误"}${ok && okRun >= 3 ? ` · 🔥 连对 ${okRun}` : ""}</div>`;
                 const selfBtns = showSmart
                   ? `<div class="self-assess">
                       <button class="btn btn-primary btn-sm" data-act="self-ok" type="button">我答对了</button>
@@ -5251,8 +5252,9 @@ function formulaFilter() {
     // 仅在「路由切换」时回到顶部；同一页面的数据加载/状态刷新保持滚动位置，
     // 避免用户正在浏览时异步加载完成被强制拉回顶部
     var routeKey = route + "|" + params.join("/");
-    var savedScrollY = (routeKey === _lastRouteKey) ? window.scrollY : 0;
-    if (routeKey !== _lastRouteKey) {
+    var routeChanged = routeKey !== _lastRouteKey;
+    var savedScrollY = (routeChanged) ? 0 : window.scrollY;
+    if (routeChanged) {
       window.scrollTo(0, 0);
       _lastRouteKey = routeKey;
     }
@@ -5318,6 +5320,13 @@ function formulaFilter() {
       console.error("render error:", err);
     }
     renderNav();
+    // 路由切换后把焦点移到主内容，便于读屏用户感知新页面；同路由刷新不抢焦点
+    if (routeChanged) {
+      requestAnimationFrame(() => {
+        var main = $("#app");
+        if (main) main.focus({ preventScroll: true });
+      });
+    }
     // 同路由刷新时恢复滚动位置（避免点击专业 chip 等操作被拉回顶部）
     if (savedScrollY > 0) {
       requestAnimationFrame(() => {

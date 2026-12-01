@@ -46,6 +46,21 @@ body { transition: background-color 0.25s ease, color 0.25s ease; }
 }
 
 * { box-sizing: border-box; }
+/* 跳转主内容：默认移出屏幕，键盘聚焦时浮现 */
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 10001;
+  background: var(--primary);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  text-decoration: none;
+  transition: top 0.2s ease;
+}
+.skip-link:focus { top: 12px; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
