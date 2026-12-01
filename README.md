@@ -68,6 +68,7 @@ scripts/check-version.js  版本号一致性校验
 scripts/lint-bank.js      题库结构/字段静态检查
 scripts/check-refs.js     页面与脚本引用资源一致性扫描
 scripts/smoke.js          冒烟测试（题量/种子/评分/会话等）
+scripts/qa-mobile.py      手机端 UI 体检（无头 Chrome/Chromium/Edge，跨平台；截图 + 横向溢出/过小点击区指标）
 _archive/           历史分片与备份（不参与加载）
 ```
 

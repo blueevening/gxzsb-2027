@@ -8,6 +8,11 @@ gxzsb-2027 手机端 UI 体检脚本（无依赖 CDP 驱动）
   python scripts/qa-mobile.py --routes home,bank,words
   python scripts/qa-mobile.py --theme dark --out _ux-review/dark
   python scripts/qa-mobile.py --width 360 --height 780
+  CHROME_BIN=/path/to/chrome python scripts/qa-mobile.py --base http://127.0.0.1:8080/
+
+跨平台：自动探测 Windows / macOS / Linux 下的 Chrome、Chromium、Edge；
+也可用 --browser 指定路径，或设置环境变量 CHROME_BIN 覆盖。
+CI 中需先安装无头 Chrome 并起静态服务，再用 --base 指向站点。
 
 产物：
   <out>/<route>.png         首屏截图
@@ -21,12 +26,36 @@ try:
 except ImportError:
     sys.exit("缺少依赖：python -m pip install websocket-client")
 
-EDGE_CANDIDATES = [
-    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+def _browser_candidates():
+    cands = []
+    env = os.environ.get("CHROME_BIN")
+    if env:
+        cands.append(env)
+    if sys.platform.startswith("win"):
+        cands += [
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        ]
+    elif sys.platform == "darwin":
+        cands += [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        ]
+    else:
+        cands += [
+            "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable",
+            "/usr/bin/chromium", "/usr/bin/chromium-browser",
+            "/usr/bin/microsoft-edge",
+        ]
+    return cands
+
+PATH_BROWSER_NAMES = [
+    "google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
+    "microsoft-edge", "chrome", "msedge",
 ]
-PORT = 9333
+DEFAULT_PORT = 9333
 
 METRICS_JS = r"""
 (() => {
@@ -103,10 +132,14 @@ class CDP:
 
 
 def find_browser():
-    for p in EDGE_CANDIDATES:
-        if os.path.exists(p):
+    for p in _browser_candidates():
+        if p and os.path.exists(p):
             return p
-    sys.exit("找不到 Edge / Chrome，请手动传 --browser 路径")
+    for n in PATH_BROWSER_NAMES:
+        w = shutil.which(n)
+        if w:
+            return w
+    sys.exit("找不到 Chrome/Chromium/Edge：可用 --browser 指定路径，或设置环境变量 CHROME_BIN")
 
 
 def wait_value(cdp, sid, expr, timeout=12):
@@ -132,6 +165,7 @@ def main():
     ap.add_argument("--theme", default="light", choices=["light", "dark"])
     ap.add_argument("--full", action="store_true", help="同时输出整页长图")
     ap.add_argument("--browser", default="")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="CDP 调试端口")
     ap.add_argument("--js", default="", help="截图前在当前页执行的 JS（支持 async/await，用于进入答题等有状态页面）")
     args = ap.parse_args()
 
@@ -142,7 +176,7 @@ def main():
     proc = subprocess.Popen([
         browser, "--headless=new", "--disable-gpu", "--hide-scrollbars",
         "--no-first-run", "--no-default-browser-check",
-        "--remote-debugging-port=%d" % PORT, "--remote-allow-origins=*",
+        "--remote-debugging-port=%d" % args.port, "--remote-allow-origins=*",
         "--user-data-dir=" + profile,
         "about:blank",
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -151,12 +185,12 @@ def main():
         ws_url = None
         for _ in range(40):
             try:
-                ws_url = json.load(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % PORT, timeout=2))["webSocketDebuggerUrl"]
+                ws_url = json.load(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % args.port, timeout=2))["webSocketDebuggerUrl"]
                 break
             except Exception:
                 time.sleep(0.25)
         if not ws_url:
-            sys.exit("无法连接调试端口 %d" % PORT)
+            sys.exit("无法连接调试端口 %d" % args.port)
 
         cdp = CDP(ws_url)
         target = cdp.cmd("Target.createTarget", {"url": "about:blank"})["targetId"]
