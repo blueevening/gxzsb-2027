@@ -39,7 +39,8 @@ while ((m = htmlRe.exec(html))) {
 console.log('=== Referenced files ===');
 const missing = [];
 [...allRefs].sort().forEach(f => {
-  const exists = fs.existsSync(f);
+  const rel = f.split(/[?#]/)[0];
+  const exists = !!rel && fs.existsSync(rel);
   console.log((exists ? '  OK ' : ' MISS ') + f);
   if (!exists) missing.push(f);
 });
@@ -51,3 +52,4 @@ fs.readdirSync('.').filter(f => fs.statSync(f).isFile()).sort().forEach(f => {
 });
 
 console.log('\nMissing: ' + (missing.length ? missing.join(', ') : 'none'));
+process.exit(missing.length ? 1 : 0);

@@ -55,7 +55,7 @@ Service Worker 仅在 `http(s)` 下注册，`file://` 会自动跳过。
 index.html          入口
 app.js              应用逻辑（路由/练习/同步/统计）
 styles.css          样式（亮/暗主题）
-all-bank.js         全量题库合集（window.STUDY_DATA，约 2900 题）
+all-bank.js         全量题库合集（window.STUDY_DATA，当前 2091 题）
 all-learn.js        学习一刻内容
 formula-book.js     公式手册
 wordbook.js         单词本
@@ -64,7 +64,10 @@ syllabus.js / syllabus-sample.js   考纲
 exam-plans-v2.js    模拟卷组卷方案
 sb-config.js        Supabase 配置（可清空以禁用云同步）
 sw.js               Service Worker（网络优先，可选）
-scripts/smoke.js    冒烟测试
+scripts/check-version.js  版本号一致性校验
+scripts/lint-bank.js      题库结构/字段静态检查
+scripts/check-refs.js     页面与脚本引用资源一致性扫描
+scripts/smoke.js          冒烟测试（题量/种子/评分/会话等）
 _archive/           历史分片与备份（不参与加载）
 ```
 
@@ -72,6 +75,11 @@ _archive/           历史分片与备份（不参与加载）
 
 ```bash
 node --check app.js
+npm run check      # 版本 + 题库检查 + 引用扫描 + 冒烟（全量）
+# 或单独运行：
+npm run check-version
+npm run lint
+npm run refs
 npm run smoke
 ```
 

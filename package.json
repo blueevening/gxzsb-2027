@@ -4,9 +4,10 @@
   "private": true,
   "description": "广西专升本刷题站（纯静态，GitHub Pages）",
   "scripts": {
-    "check": "node scripts/check-version.js && node scripts/lint-bank.js && node scripts/smoke.js",
+    "check": "node scripts/check-version.js && node scripts/lint-bank.js && node scripts/check-refs.js && node scripts/smoke.js",
     "check-version": "node scripts/check-version.js",
     "lint": "node scripts/lint-bank.js",
+    "refs": "node scripts/check-refs.js",
     "smoke": "node scripts/smoke.js"
   }
 }
