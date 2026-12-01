@@ -641,7 +641,9 @@
   /* ===== 轻量弹窗：点遮罩关闭；主题跟随 data-theme ===== */
   function closeModal() {
     const m = document.getElementById("qaModal");
+    let prevFocus = null;
     if (m) {
+      prevFocus = m._prevFocus || null;
       if (m._themeObserver) {
         try { m._themeObserver.disconnect(); } catch (e) {}
         m._themeObserver = null;
@@ -649,6 +651,10 @@
       if (m.parentNode) m.parentNode.removeChild(m);
     }
     document.documentElement.classList.remove("qa-modal-open");
+    // 焦点归还给打开弹窗前触发的元素
+    if (prevFocus && document.body.contains(prevFocus)) {
+      try { prevFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
   }
   function openModal(opts) {
     opts = opts || {};
@@ -666,7 +672,9 @@
     box.setAttribute("aria-modal", "true");
     const title = document.createElement("div");
     title.className = "qa-modal-title";
+    title.id = "qaModalTitle";
     title.textContent = String(opts.title || "提示");
+    box.setAttribute("aria-labelledby", "qaModalTitle");
     const body = document.createElement("div");
     body.className = "qa-modal-body";
     if (opts.html) body.innerHTML = opts.html;
@@ -698,6 +706,25 @@
     mask.appendChild(box);
     document.body.appendChild(mask);
     document.documentElement.classList.add("qa-modal-open");
+
+    // 记录打开前焦点，关闭时归还；ESC 等同取消；Tab 在弹窗内循环（焦点陷阱）
+    mask._prevFocus = document.activeElement;
+    mask.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeModal();
+        if (opts.onCancel) opts.onCancel();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      var nodes = box.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+      var list = Array.prototype.filter.call(nodes, function (el) { return el.offsetParent !== null; });
+      if (!list.length) { e.preventDefault(); return; }
+      var first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    ok.focus();
     // 主题切换时弹窗跟随
     const mo = new MutationObserver(function () {
       mask.setAttribute("data-theme", document.documentElement.getAttribute("data-theme") || "light");
