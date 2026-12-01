@@ -25,10 +25,10 @@ window.STUDY_DATA.EXAM_PLANS = {
     subject: "英语",
     minutes: 120,
     totalScore: 150,
-    note: "词汇语法20×2 + 阅读25×2 + 填空5×2 + 英译汉8×3 + 汉译英1×8 + 写作1×18 = 150分",
+    note: "词汇语法20×2 + 阅读5篇×5题×2 + 填空5组×2 + 英译汉8×3 + 汉译英1×8 + 写作1×18 = 150分",
     sections: [
       { key: "vocab", type: "single", n: 20, each: 2, label: "词汇与语法", target: 40 },
-      { key: "read", type: "single", n: 25, each: 2, label: "阅读理解", target: 50 },
+      { key: "read", type: "reading", n: 5, each: 10, label: "阅读理解", target: 50, subEach: 2 },
       { key: "fill", type: "fill", n: 5, each: 2, label: "填空", target: 10 },
       { key: "trans", type: "translate", n: 8, each: 3, label: "英译汉选择", target: 24 },
       { key: "write1", type: "write", n: 1, each: 8, label: "汉译英", target: 8 },

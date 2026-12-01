@@ -1898,6 +1898,14 @@
       if (!(q.id in s.results) && q.type !== "translate" && q.type !== "write") unfilled0++;
     });
     const doSubmit = function () {
+      // 交卷前把当前题最后一次选择落入 answers（最后一题可能未经 nextQ 保存）
+      try {
+        const cq = s.q[s.i];
+        if (cq && s.sel != null && cq.type !== "reading" && !cq.blanks) {
+          s.answers = s.answers || {};
+          s.answers[cq.id] = s.sel;
+        }
+      } catch (e) {}
       let unfilled = 0;
       s.q.forEach((q) => {
         if (!(q.id in s.results)) {
@@ -1905,9 +1913,28 @@
           if (q.type === "translate" || q.type === "write") {
             s.results[q.id] = true;
           } else {
-            s.results[q.id] = false;
-            unfilled++;
-            record(q, false);
+            // 题组型客观题（阅读 reading / 阅读填空 q.blanks）：交卷统一逐子题/逐空判分
+            const g = gradeExamGroup(q, s);
+            if (g) {
+              s.results[q.id] = g.ok;
+              s.scores = s.scores || {};
+              s.scores[q.id] = g.ratio;
+              if (!g.ok) unfilled++;
+              record(q, g.ok);
+            } else if (q.type === "single" || q.type === "judge") {
+              // 客观单选/判断：按交卷前保存的作答判分（模考无逐题提交按钮，统一在交卷判）
+              const ua = s.answers && s.answers[q.id];
+              const ok = ua != null && ansEqual(ua, q.answer);
+              s.results[q.id] = ok;
+              s.scores = s.scores || {};
+              s.scores[q.id] = ok ? 1 : 0;
+              if (!ok) unfilled++;
+              record(q, ok);
+            } else {
+              s.results[q.id] = false;
+              unfilled++;
+              record(q, false);
+            }
           }
         }
       });
@@ -2006,7 +2033,8 @@
                     ${(sq.options || []).map((opt, idx) => {
                       let cls = "opt";
                       const selKey = `sq${sqIdx}_${idx}`;
-                      if (!s.submitted && s.sel === selKey) cls += " is-selected";
+                      const savedSubs = (s.answers && s.answers[q.id] && Array.isArray(s.answers[q.id].subs)) ? s.answers[q.id].subs : null;
+                      if (!s.submitted && (s.sel === selKey || (savedSubs && savedSubs[sqIdx] === idx))) cls += " is-selected";
                       if (done) {
                         if (opt === sqAns) cls += " is-correct";
                         else if (s.sel === selKey) cls += " is-wrong";
@@ -2024,7 +2052,8 @@
               }).join("")
             : q.blanks
             ? (q.blanks || []).map((blank, bIdx) => {
-                const userAns = s['sel_' + bIdx] || '';
+                const savedBlanks = (s.answers && s.answers[q.id] && Array.isArray(s.answers[q.id].blanks)) ? s.answers[q.id].blanks : null;
+                const userAns = (savedBlanks && savedBlanks[bIdx] != null) ? savedBlanks[bIdx] : (s['sel_' + bIdx] || '');
                 const isCorrect = done && matchAns(blank, userAns);
                 return `<div style="margin:14px 0;padding:14px;background:var(--bg-soft);border-radius:10px;border-left:3px solid var(--primary)">
                   <div style="font-weight:600;margin-bottom:8px;font-size:14px">空 ${bIdx + 1} / 5</div>
@@ -2288,6 +2317,37 @@
     return list.some((a) => normAns(a) === u);
   }
 
+  // 模考交卷统一判分：reading 题组按子题、阅读填空(q.blanks)按空；返回 {ok, ratio, answered}。
+  // 仅用于模考 submitExam；练习模式仍走 submitQ，互不影响。非题组返回 null（维持原布尔逻辑）。
+  function gradeExamGroup(q, s) {
+    const ans = (s && s.answers && s.answers[q.id]) || null;
+    if (q.type === "reading" && Array.isArray(q.subQuestions)) {
+      const subs = q.subQuestions;
+      const saved = ans && Array.isArray(ans.subs) ? ans.subs : [];
+      let correct = 0, answered = 0;
+      subs.forEach((sq, i) => {
+        const oi = saved[i];
+        if (oi == null || !sq.options) return;
+        answered++;
+        if (sq.options[oi] === sq.answer) correct++;
+      });
+      return { ok: correct === subs.length, ratio: subs.length ? correct / subs.length : 0, answered };
+    }
+    if (q.blanks && Array.isArray(q.blanks)) {
+      const blanks = q.blanks;
+      const saved = ans && Array.isArray(ans.blanks) ? ans.blanks : [];
+      let correct = 0, answered = 0;
+      blanks.forEach((b, i) => {
+        const val = (saved[i] == null ? "" : String(saved[i])).trim();
+        if (!val) return;
+        answered++;
+        if (matchAns(b, val)) correct++;
+      });
+      return { ok: correct === blanks.length, ratio: blanks.length ? correct / blanks.length : 0, answered };
+    }
+    return null;
+  }
+
   function submitQ() {
     const s = state.session;
     if (!s || s.submitted) return;
@@ -2415,7 +2475,8 @@
     s.i++;
     // 保留每题作答文本，回看/刷新不丢
     s.answers = s.answers || {};
-    if (s.sel != null && s.q[s.i - 1]) s.answers[s.q[s.i - 1].id] = s.sel;
+    var _prevQ = s.q[s.i - 1];
+    if (s.sel != null && _prevQ && _prevQ.type !== "reading" && !_prevQ.blanks) s.answers[_prevQ.id] = s.sel;
     s.sel = s.answers[s.q[s.i].id] != null ? s.answers[s.q[s.i].id] : null;
     s.submitted = s.q[s.i].id in s.results;
     s.showExp = false;
@@ -2436,7 +2497,9 @@
       ids.forEach((id) => {
         const sc = (s.exam.scoreOf && s.exam.scoreOf[id]) || 1;
         full += sc;
-        if (s.results[id]) got += sc;
+        // 题组型（reading/阅读填空）按子题正确率比例给分；普通题按对错整题给分
+        const ratio = (s.scores && s.scores[id] != null) ? s.scores[id] : (s.results[id] ? 1 : 0);
+        got += sc * ratio;
       });
       const rec = {
         id: "ex-" + Date.now(),
@@ -2468,7 +2531,8 @@
     const s = state.session;
     if (!s || s.i === 0) return;
     s.answers = s.answers || {};
-    if (s.sel != null && s.q[s.i]) s.answers[s.q[s.i].id] = s.sel;
+    var _curQ = s.q[s.i];
+    if (s.sel != null && _curQ && _curQ.type !== "reading" && !_curQ.blanks) s.answers[_curQ.id] = s.sel;
     s.i--;
     s.sel = s.answers[s.q[s.i].id] != null ? s.answers[s.q[s.i].id] : null;
     s.submitted = s.q[s.i].id in s.results;
@@ -2558,7 +2622,9 @@
       if (isOk) by[k].ok++;
       const sc = (s.exam && s.exam.scoreOf && s.exam.scoreOf[id]) || q.score || 1;
       by[k].full += sc;
-      if (isOk) by[k].got += sc;
+      // 题组型（reading/阅读填空）按正确率比例给分；普通题按对错整题给分
+      const ratio = (s.scores && s.scores[id] != null) ? s.scores[id] : (isOk ? 1 : 0);
+      by[k].got += sc * ratio;
     });
 
     return `
@@ -5383,6 +5449,24 @@ function formulaFilter() {
       }
     }
     if (route === "practice") {
+      // 阅读填空题组（fillInput_i）：输入即按题持久化，供模考交卷统一判分与切题恢复
+      var _fs = state.session;
+      if (_fs && _fs.q && _fs.q[_fs.i] && _fs.q[_fs.i].blanks) {
+        var _fq = _fs.q[_fs.i];
+        _fq.blanks.forEach(function (_, bi) {
+          var inp = document.getElementById("fillInput_" + bi);
+          if (inp && !inp.disabled) {
+            inp.oninput = function () {
+              _fs.answers = _fs.answers || {};
+              var cur = (_fs.answers[_fq.id] && Array.isArray(_fs.answers[_fq.id].blanks)) ? _fs.answers[_fq.id] : { blanks: [] };
+              if (!Array.isArray(cur.blanks)) cur.blanks = [];
+              cur.blanks[bi] = inp.value;
+              _fs.answers[_fq.id] = cur;
+              saveSession();
+            };
+          }
+        });
+      }
       var fi = document.getElementById("fillInput");
       if (fi && !fi.disabled) {
         fi.onkeydown = function(e) {
@@ -5809,6 +5893,15 @@ function formulaFilter() {
         const sqIdx = opt.split("_")[0];
         document.querySelectorAll(`[data-act="pick"][data-opt^="${sqIdx}_"]`).forEach(b => b.classList.remove("is-selected"));
         t.classList.add("is-selected");
+        // 按子题持久化选项索引，供模考交卷统一判分与切题/刷新恢复
+        s.answers = s.answers || {};
+        const parts = opt.split("_");
+        const si = parseInt((parts[0] || "").replace("sq", ""), 10);
+        const oi = parseInt(parts[1], 10);
+        const prev = (s.answers[q.id] && Array.isArray(s.answers[q.id].subs)) ? s.answers[q.id] : { subs: [] };
+        if (!Array.isArray(prev.subs)) prev.subs = [];
+        if (!Number.isNaN(si) && !Number.isNaN(oi)) prev.subs[si] = oi;
+        s.answers[q.id] = prev;
         saveSession();
         return;  // 不render()
       }
