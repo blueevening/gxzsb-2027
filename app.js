@@ -3274,7 +3274,7 @@ function ensureExplain(q) {
         ]
       },
       {
-        subj: "前端（做毕设用）",
+        subj: "前端拓展",
         items: [
           { name: "现代 JavaScript 教程", desc: "免费开源中文教程，从基础到 Promise/异步", url: "https://zh.javascript.info/" },
           { name: "MDN Web Docs", desc: "HTML/CSS/JS 权威参考，官方免费", url: "https://developer.mozilla.org/zh-CN/docs/Web" }
