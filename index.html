@@ -76,6 +76,7 @@ html,body{margin:0;padding:0;background:#F7F8FA;color:#1A1D26;-webkit-text-size-
 <link rel="stylesheet" href="styles.css?v=4.0.1">
 </head>
 <body>
+  <a class="skip-link" href="#app">跳到主要内容</a>
   <div id="offlineBar" hidden>📡 离线模式 · 数据存本地，联网后自动同步</div>
   <div class="sync-bar" id="syncBar"><span class="sync-bar-dot" id="syncBarDot"></span><span id="syncBarText">📱 本地模式 · 进度保存在本机</span></div>
   <header class="topbar">
@@ -88,7 +89,7 @@ html,body{margin:0;padding:0;background:#F7F8FA;color:#1A1D26;-webkit-text-size-
   <div class="app-frame">
     <nav class="side-nav" id="sideNav" aria-label="主导航"></nav>
     <main class="shell">
-      <div id="app">
+      <div id="app" tabindex="-1">
         <div style="padding:16px;display:flex;flex-direction:column;gap:12px">
           <div class="skeleton"></div>
           <div class="skeleton sm"></div>
@@ -101,6 +102,17 @@ html,body{margin:0;padding:0;background:#F7F8FA;color:#1A1D26;-webkit-text-size-
 
   <nav class="tabbar" id="tabbar" aria-label="底部导航"></nav>
 
+<script>
+/* 跳转主内容：只聚焦主内容，不改 hash（避免触发路由回退到首页） */
+(function () {
+  var sl = document.querySelector('.skip-link');
+  if (sl) sl.addEventListener('click', function (e) {
+    e.preventDefault();
+    var m = document.getElementById('app');
+    if (m) m.focus({ preventScroll: true });
+  });
+})();
+</script>
 <script>
 /* 离线状态提示 + 联网恢复轻提示 */
 (function () {
