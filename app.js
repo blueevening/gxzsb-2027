@@ -508,6 +508,7 @@
     filters: normalizeFilters(load('gxzsb.filters', null)),
     formulaTab: "高等数学",
     searchQ: "",
+    formulaBatch: {},   // 公式专练分批记忆：key=subj::name -> 下一批 index（仅内存，不持久化）
   };
 
   /* ========== 云端进度同步 ========== */
@@ -3995,6 +3996,8 @@ function ensureExplain(q) {
     }
   };
 
+  const FORMULA_BATCH = 20;        // 公式专练每批题数（手机端单卷节奏）
+  const FORMULA_MAX_IDS = 200;     // 单公式关联题安全上限（按相关度排序后保留）
   let _formulaLinkCache = null;
   function formulaNorm(s) {
     return String(s == null ? "" : s).toLowerCase()
@@ -4078,7 +4081,7 @@ function ensureExplain(q) {
           const ids = Array.from(scored.entries())
             .sort(function (a, b) { return b[1] - a[1]; })
             .map(function (e) { return e[0]; })
-            .slice(0, 20);
+            .slice(0, FORMULA_MAX_IDS);
           if (ids.length) cache.set(formulaLinkKey(subj, name), { ids: ids, count: ids.length });
         });
       });
@@ -4089,11 +4092,39 @@ function ensureExplain(q) {
   function getFormulaLink(subj, name) {
     return computeFormulaLinks().get(formulaLinkKey(subj, name)) || null;
   }
+  // 公式卡 mini 预览专用：把题干压成可读纯文本（仅外层摘要，不改题库数据/做题页 mathHtml 渲染）
   function formulaQPlain(q) {
     let t = String(q.stem || "")
       .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
       .replace(/<[^>]+>/g, " ")
       .replace(/&[a-zA-Z#0-9]+;/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    // 轻量 LaTeX 归一化（仅公式卡 mini 预览摘要）：先映射函数名/符号，再转 \frac，最后清残余命令
+    t = t
+      .replace(/\\?sqrt\s*\{([^{}]*)\}/g, "√($1)")
+      .replace(/\\?sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, "$1次√($2)")
+      .replace(/\\(?:cdot|cdotp)/g, "·").replace(/\\times/g, "×").replace(/\\div/g, "÷")
+      .replace(/\\pm/g, "±").replace(/\\mp/g, "∓").replace(/\\le(?:q)?/g, "≤").replace(/\\ge(?:q)?/g, "≥")
+      .replace(/\\neq/g, "≠").replace(/\\approx/g, "≈").replace(/\\equiv/g, "≡").replace(/\\infty/g, "∞")
+      .replace(/\\pi/g, "π").replace(/\\theta/g, "θ").replace(/\\alpha/g, "α").replace(/\\beta/g, "β")
+      .replace(/\\gamma/g, "γ").replace(/\\delta/g, "δ").replace(/\\lambda/g, "λ").replace(/\\mu/g, "μ")
+      .replace(/\\sigma/g, "σ").replace(/\\omega/g, "ω").replace(/\\phi/g, "φ").replace(/\\eta/g, "η")
+      .replace(/\\to\b/g, "→").replace(/\\rightarrow/g, "→").replace(/\\Rightarrow/g, "⇒")
+      .replace(/\\sum/g, "Σ").replace(/\\int/g, "∫").replace(/\\partial/g, "∂")
+      .replace(/\\(sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|exp|lim|max|min|det|gcd|mod)\b/g, "$1")
+      .replace(/\\(?:left|right|big|Big|bigg|Bigg|displaystyle|limits|nolimits|mathrm|mathbf|text)\b/g, "");
+    // \frac 或裸 frac{num}{den} → (num)/(den)（前导反斜杠可选，兼容题库早期裸 frac 文本），循环处理一层嵌套
+    for (let i = 0; i < 3; i++) {
+      const before = t;
+      t = t.replace(/\\?(?:dfrac|tfrac|frac)\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "($1)/($2)");
+      if (t === before) break;
+    }
+    t = t
+      .replace(/\\[a-zA-Z]+/g, "")   // 其余未映射命令名直接去掉，避免裸 \cmd 碎片
+      .replace(/_\{([^{}]*)\}/g, "_$1")   // 下标去花括号
+      .replace(/\^\{([^{}]*)\}/g, "^$1")  // 上标去花括号
+      .replace(/[{}]/g, "")          // 残留分组花括号去掉
       .replace(/\s+/g, " ").trim();
     return t.length > 60 ? t.slice(0, 60) + "…" : t;
   }
@@ -4116,7 +4147,7 @@ function ensureExplain(q) {
           '<span class="f-q-type">' + esc(q.typeLabel || q.type || "题") + '</span>' +
           '<span class="f-q-txt">' + esc(formulaQPlain(q)) + '</span></button>';
       }).join("") +
-        '<div class="f-link-more">点击题目可直接跳转练习 · 共 ' + n + ' 道</div></div>';
+        '<div class="f-link-more">点击题目可直接跳转练习 · 共 ' + n + ' 道' + (n > FORMULA_BATCH ? '，每批 ' + FORMULA_BATCH + ' 道，点下方「练相关题」分批刷完' : '') + '</div></div>';
     }
     return '<div class="f-link-row" data-has-link="' + (n > 0 ? "1" : "0") + '">' + head + '</div>' + preview;
   }
@@ -4131,11 +4162,34 @@ function ensureExplain(q) {
     const btn = document.querySelector(".f-only-chip");
     if (btn) btn.classList.toggle("is-active", only);
   }
-  // 「练相关题」：优先精准关联 ids 组卷；无则运行时多级兜底；最终按科目组卷，绝不跳空页
-  function runFormulaPractice(subj, name) {
+  // 公式专练分批信息：总数/总批数/下一批 index（state.formulaBatch 仅内存记忆，末批后循环回第 1 批）
+  function formulaBatchInfo(subj, name) {
+    const key = formulaLinkKey(subj, name);
     const link = getFormulaLink(subj, name);
-    let ids = (link && link.ids ? link.ids : []).slice(0, 20);
-    if (ids.length) { startSession({ ids: ids, title: "公式专练 · " + name }); return; }
+    const total = link && link.ids ? link.ids.length : 0;
+    const totalBatches = Math.max(1, Math.ceil(total / FORMULA_BATCH));
+    let next = state.formulaBatch[key] || 0;
+    if (next >= totalBatches) next = 0;
+    return { key: key, total: total, totalBatches: totalBatches, nextIndex: next };
+  }
+  // 「练相关题」：优先精准关联 ids 分批组卷；无则运行时多级兜底；最终按科目组卷，绝不跳空页
+  function runFormulaPractice(subj, name, batchIndex) {
+    const key = formulaLinkKey(subj, name);
+    const link = getFormulaLink(subj, name);
+    const allIds = (link && link.ids ? link.ids : []);
+    if (allIds.length) {
+      const totalBatches = Math.max(1, Math.ceil(allIds.length / FORMULA_BATCH));
+      let bi = (batchIndex == null ? (state.formulaBatch[key] || 0) : batchIndex);
+      if (bi >= totalBatches) bi = 0;
+      const start = bi * FORMULA_BATCH;
+      const ids = allIds.slice(start, start + FORMULA_BATCH);
+      const title = allIds.length > FORMULA_BATCH
+        ? "公式专练 · " + name + "（第" + (bi + 1) + "/" + totalBatches + "批）"
+        : "公式专练 · " + name;
+      startSession({ ids: ids, title: title });
+      state.formulaBatch[key] = bi + 1;  // 记忆下一批；末批后由 formulaBatchInfo/此处取模回 0
+      return;
+    }
     const pool = Q.filter(function (q) { return q.subject === subj; });
     let p = pool.filter(function (q) { return q.knowledgePoint === name; });
     if (!p.length) {
@@ -4144,7 +4198,7 @@ function ensureExplain(q) {
     }
     if (!p.length) p = pool.filter(function (q) { return String(q.stem || "").indexOf(name) >= 0; });
     if (p.length) {
-      startSession({ ids: shuffle(p).slice(0, 20).map(function (q) { return q.id; }), title: "公式专练 · " + name });
+      startSession({ ids: shuffle(p).slice(0, FORMULA_BATCH).map(function (q) { return q.id; }), title: "公式专练 · " + name });
       return;
     }
     const subjPool = Q.filter(function (q) { return q.subject === subj; });
@@ -4204,7 +4258,7 @@ function ensureExplain(q) {
                 <div class="f-row"><span class="f-tag bad">易错</span><div class="f-txt">${ft(it.wrong)}</div></div>
                 ${formulaLinkBlock(cur, it)}
                 <div class="f-actions">
-                  <button class="btn btn-primary btn-sm" data-act="formula-practice" data-subj="${attr(cur)}" data-name="${attr(it.name)}" type="button">练相关题</button>
+                  ${(function () { const bi = formulaBatchInfo(cur, it.name); const label = bi.total > FORMULA_BATCH ? ("练相关题 · 第" + (bi.nextIndex + 1) + "/" + bi.totalBatches + "批") : "练相关题"; return '<button class="btn btn-primary btn-sm" data-act="formula-practice" data-subj="' + attr(cur) + '" data-name="' + attr(it.name) + '" data-batch="' + bi.nextIndex + '" type="button">' + label + '</button>'; })()}
                   <button class="btn btn-ghost btn-sm" data-act="copy" data-t="${attr(it.formula)}" type="button">复制公式</button>
                 </div>
               </div>`
@@ -5007,7 +5061,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.2"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.3"}</div>
       </div>
     `;
   }
@@ -7534,7 +7588,8 @@ function formulaFilter() {
     } else if (act === "prac-point") {
       startSession({ point: t.getAttribute("data-p"), limit: 10, title: "考点专练" });
     } else if (act === "formula-practice") {
-      runFormulaPractice(t.getAttribute("data-subj") || "", t.getAttribute("data-name") || "");
+      const fb = t.getAttribute("data-batch");
+      runFormulaPractice(t.getAttribute("data-subj") || "", t.getAttribute("data-name") || "", fb == null || fb === "" ? null : parseInt(fb, 10));
     } else if (act === "formula-toggle") {
       const card = t.closest(".f-card");
       const pv = card ? card.querySelector(".f-link-preview") : null;
