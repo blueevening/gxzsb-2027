@@ -341,6 +341,7 @@ body.boot-loading .shell { padding: 32px 16px; }
 [data-theme="dark"] .q-dot.bad { background: #ef4444; }
 [data-theme="dark"] .q-dot.answered { background: rgba(91,127,255,0.55); }
 [data-theme="dark"] .q-dot.now.answered { background: #5B7FFF; }
+[data-theme="dark"] .q-dot.is-fanwen { border-color: rgba(167,139,250,0.65); }
 [data-theme="dark"] .q-progress { background: rgba(255,255,255,0.12); }
 [data-theme="dark"] .q-progress-pct { color: #8AA4FF; }
 
@@ -572,6 +573,13 @@ body.boot-loading .shell { padding: 32px 16px; }
   transform: scale(1.18);
 }
 .q-dot.now.answered { background: var(--primary); }
+/* 考试进行中：范文学习题（translate/write）不计入提交进度，用虚线空心点区别于普通未做灰点 */
+.q-dot.is-fanwen {
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--accent, #8b5cf6) 60%, var(--border));
+  box-sizing: border-box;
+}
+.q-dot.is-fanwen.now { outline-color: var(--accent, #8b5cf6); }
 
 .q-stem {
   font-size: 17px; line-height: 1.8; font-weight: 600;
