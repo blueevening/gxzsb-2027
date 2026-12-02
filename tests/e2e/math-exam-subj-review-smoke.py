@@ -9,6 +9,8 @@
 #  4) 移动 390 宽回看页按钮可见、无横向溢出；无严重 JS 错误。
 import asyncio, os, sys
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _exam_nav import start_exam
 
 BASE = os.environ.get("GXZSB_BASE", "http://127.0.0.1:8194/index.html")
 SHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots")
@@ -111,8 +113,7 @@ async def run_ctx(b, viewport, mobile, label, fails):
         timeout=60000)
     await pg.wait_for_timeout(350)
     await pg.evaluate("()=>{ if(window.__debug&&window.__debug.state) window.__debug.state.practiceMode='test'; }")
-    await pg.click('[data-act="exam"][data-plan="math-full"]')
-    await pg.wait_for_selector(".practice-wrap", timeout=25000)
+    await start_exam(pg, "math-full")
     await pg.wait_for_timeout(650)
     n = await pg.evaluate("()=>window.__debug.state.session.q.length")
     await answer_and_submit(pg, n)

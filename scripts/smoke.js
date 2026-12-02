@@ -110,7 +110,7 @@ ok(mBegin >= 0 && mEnd > mBegin, "找到 QA 纯函数标记");
 const pureSrc = appSrc.slice(mBegin, mEnd);
 const pureCtx = { console };
 vm.createContext(pureCtx);
-vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds };", pureCtx, { timeout: 5000 });
+vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds, buildExamPlan, examPlanQuestionCount, examDurationOptions, resolveExamMinutes };", pureCtx, { timeout: 5000 });
 const QA = pureCtx.__QA;
 ok(!!QA && typeof QA.normalizeHashPath === "function", "纯函数可抽取");
 
@@ -181,6 +181,51 @@ ok(typeof QA.buildDailyIds === "function", "buildDailyIds 可抽取");
   ok(QA.buildDailyIds(qs, "2026-12-02", 5).length === 5, "n=5 截断");
 }
 
+console.log("[6.8] 模考试卷标准化与时长档位（#43/#44/#47 buildExamPlan）");
+{
+  // 独立加载权威 exam-plans-v2.js：smoke [2] 会二次加载 all-bank.js，其内联旧版 EXAM_PLANS（专项50题）
+  // 经 Object.assign 覆盖主 ctx 的 D.EXAM_PLANS；浏览器 boot 仅加载一次且 exam-plans-v2 在后直接赋值，线上以 v2 为准。
+  const epCtx = { console: console, window: {} };
+  vm.createContext(epCtx);
+  vm.runInContext(fs.readFileSync(path.join(root, "exam-plans-v2.js"), "utf8"), epCtx, { filename: "exam-plans-v2.js" });
+  const P = epCtx.window.STUDY_DATA.EXAM_PLANS;
+  ok(typeof QA.buildExamPlan === "function", "buildExamPlan 可抽取");
+  const math = QA.buildExamPlan(P, "math-full");
+  ok(math && math.minutes === 120 && math.totalScore === 150, "高数卷标准 120 分钟/150 分");
+  ok(QA.examPlanQuestionCount(math) === 23, "高数卷 23 题（10+4+7+2）");
+  const ee = QA.buildExamPlan(P, "ee-special");
+  ok(QA.examPlanQuestionCount(ee) === 27, "电工专项 27 题（修正旧文案 50 道，got " + QA.examPlanQuestionCount(ee) + "）");
+  const pub = QA.buildExamPlan(P, "public-combined");
+  ok(pub && pub.minutes === 240 && pub.totalScore === 300 && pub.bySubject, "文化合卷校准 240 分钟/300 分/bySubject");
+  ok(pub.sections.length === 2, "文化合卷含数学+英语两段");
+  const full = QA.buildExamPlan(P, "full-combined");
+  ok(full && full.minutes === 540 && full.totalScore === 600, "全真卷校准 540 分钟/600 分");
+  ok(full.sections.length === 5, "全真卷含数学+英语+电工+C+计网五段");
+  const eeSec = full.sections.find((s) => s.key === "ee");
+  const judge = eeSec.mix.find((m) => m.type === "judge");
+  const calc = eeSec.mix.find((m) => m.type === "calc");
+  ok(judge.each === 3 && calc.each === 12.5, "全真卷专业段严格对齐考纲：判断3分/应用12.5分");
+  const majorCounts = ["ee", "c", "net"].map((k) => {
+    const sec = full.sections.find((s) => s.key === k);
+    return { n: sec.mix.reduce((a, m) => a + (m.n || 0), 0), score: sec.mix.reduce((a, m) => a + (m.n || 0) * (m.each || 0), 0) };
+  });
+  ok(majorCounts.every((x) => x.n === 27 && Math.abs(x.score - 100) < 0.01), "全真卷专业三科均匀：各27题/100分");
+  ok(QA.examPlanQuestionCount(full) === 144, "全真卷共144题（数学23+英语40+专业81）");
+  ok(QA.buildExamPlan(P, "not-exist") === null, "未知卷 id 返回 null");
+  const mathCopy = QA.buildExamPlan(P, "math-full");
+  mathCopy.minutes = 999;
+  ok(QA.buildExamPlan(P, "math-full").minutes === 120, "buildExamPlan 返回深拷贝，不污染静态配置");
+  const opts = QA.examDurationOptions(math);
+  ok(opts.length === 3 && opts[0].key === "std" && opts[1].key === "compact" && opts[2].key === "free", "时长三档 标准/紧凑/不限时");
+  ok(opts[1].minutes === Math.round(120 * 0.75), "紧凑档=标准×0.75（90）");
+  ok(opts[2].minutes === 0, "不限时 minutes=0");
+  ok(QA.resolveExamMinutes(math, "free") === 0, "free → 0（不设倒计时）");
+  ok(QA.resolveExamMinutes(math, "compact") === 90, "compact → 90");
+  ok(QA.resolveExamMinutes(math, "std") === 120, "std → 120");
+  ok(QA.resolveExamMinutes(math, "bogus") === 120, "非法档位回退标准");
+  ok(QA.examDurationOptions({ minutes: 0 }).length === 2, "无标准时长的卷仅标准+不限时两档");
+}
+
 ok(QA.normalizeHashPath("#practice") === "practice", "#practice → practice");
 ok(QA.normalizeHashPath("#/practice") === "practice", "#/practice → practice");
 ok(QA.normalizeHashPath("#//practice") === "practice", "#//practice → practice");
@@ -205,7 +250,7 @@ ok(/submitExam/.test(appSrc) && /data-act="submit-exam"/.test(appSrc), "存在�
 ok(/未答题将按错误计分/.test(appSrc), "交卷确认文案：未答按错");
 ok(/lastSeenAt/.test(appSrc) && /Math\.max\(Date\.now\(\),\s*Number\(s\.lastSeenAt\)/.test(appSrc), "系统时间回拨用 lastSeenAt 保护");
 ok(/end:\s*opts\.minutes/.test(appSrc), "startSession 按 minutes 写 end");
-ok(/end:\s*d\.end\s*\|\|\s*null/.test(appSrc), "restoreSession 恢复 end");
+ok(/end:\s*restoredEnd/.test(appSrc) && /restoredEnd\s*=\s*d\.end\s*\|\|\s*null/.test(appSrc), "restoreSession 恢复 end（含暂停剩余时间重算）");
 ok(/examTimerId/.test(appSrc) && /setInterval\(tickExamTimer/.test(appSrc), "倒计时 interval 存在");
 
 console.log("[9] T4 smartGrade 主观题智能评分");

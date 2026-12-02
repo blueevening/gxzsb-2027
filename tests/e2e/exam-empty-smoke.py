@@ -3,6 +3,8 @@
 # english-full 空卷交卷冒烟（本地 wip）：验证组卷结构、交卷未答计数、报告 150 口径（客观/主观分离）。
 import asyncio, os, sys
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _exam_nav import start_exam
 BASE = os.environ.get("GXZSB_BASE", "http://127.0.0.1:8194/index.html")
 SHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots")
 os.makedirs(SHOT, exist_ok=True)
@@ -23,16 +25,8 @@ async def main():
         await pg.wait_for_function("() => window.__debug && window.STUDY_DATA && window.STUDY_DATA.questions && window.STUDY_DATA.questions.length>=2391", timeout=60000)
         await pg.wait_for_timeout(500)
 
-        # 进入 english-full 组卷（首页按钮；若无则先点模考导航）
-        btn = await pg.query_selector('[data-act="exam"][data-plan="english-full"]')
-        if not btn:
-            await pg.evaluate("""() => { const el=[...document.querySelectorAll('button,a,[data-nav],[data-act]')].find(e=>/模拟考试|模考/.test(e.textContent||'')); if(el) el.click(); }""")
-            await pg.wait_for_timeout(900)
-            btn = await pg.query_selector('[data-act="exam"][data-plan="english-full"]')
-        if not btn:
-            print("  FAIL 找不到 english-full 开始按钮"); sys.exit(1)
-        await btn.click()
-        await pg.wait_for_selector(".practice-wrap", timeout=25000)
+        # V5.2.0 起首页考纲套卷区块已删除，统一走 模拟考列表 → 考前确认页 → 开考
+        await start_exam(pg, "english-full")
         await pg.wait_for_timeout(700)
 
         info = await pg.evaluate("""() => {

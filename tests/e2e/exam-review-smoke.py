@@ -4,6 +4,8 @@
 # 断言正确选项 is-correct、用户错选 is-wrong（验证 D 修复），其余子题正确。
 import asyncio, os, sys
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _exam_nav import start_exam
 BASE = os.environ.get("GXZSB_BASE", "http://127.0.0.1:8194/index.html")
 SHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots")
 os.makedirs(SHOT, exist_ok=True)
@@ -36,8 +38,7 @@ async def main():
         await pg.wait_for_timeout(400)
         await pg.evaluate("()=>{ if(window.__debug&&window.__debug.state) window.__debug.state.practiceMode='test'; }")
 
-        await pg.click('[data-act="exam"][data-plan="english-full"]')
-        await pg.wait_for_selector(".practice-wrap", timeout=25000)
+        await start_exam(pg, "english-full")
         await pg.wait_for_timeout(600)
         n = await pg.evaluate("()=>window.__debug.state.session.q.length")
         # 找到第一道 reading 的索引

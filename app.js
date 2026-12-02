@@ -388,6 +388,69 @@
     }
     return out.slice(0, n);
   }
+
+  // #43/#44/#47 模考试卷标准化：静态 6 套直接深拷贝；动态文化合卷/全真合卷在此集中合并与校准时长。
+  // 纯函数（plans 由参数传入），供 viewMock / viewExamStart / exam act / smoke [6.8] 复用，避免三处重复合并逻辑。
+  function buildExamPlan(plans, planId) {
+    plans = plans || {};
+    if (plans[planId]) {
+      try { return JSON.parse(JSON.stringify(plans[planId])); } catch (e) { return plans[planId]; }
+    }
+    const M = plans["math-full"], E = plans["english-full"], MJ = plans["major-combined"];
+    if (planId === "public-combined" && M && E) {
+      return {
+        id: "public-combined", title: "文化合卷", module: "public", subject: null,
+        minutes: 240, totalScore: 300, bySubject: true,
+        note: "高等数学 + 英语 · 两科连考（考纲参考 240 分钟，考前可选紧凑/不限时）",
+        sections: [
+          { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
+          { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) }
+        ]
+      };
+    }
+    if (planId === "full-combined" && M && E && MJ) {
+      // 全真卷 = 公共两科（数学+英语）+ 专业基础综合（电工/C/计网），题量与分值严格对齐 2027 考纲：
+      // 数学 23 题/150、英语 40 大题/150（阅读 25 子题）、专业综合 81 题/300（单选30×4+判断15×3+填空30×2+应用6×12.5），合计 144 题/600 分。
+      // 专业段直接复用 major-combined 考纲 mix（判断 3 分、应用 12.5 分），不再二次改分；三科同配即均匀。
+      const cloneMix = (mix) => mix.map((m) => ({ ...m }));
+      return {
+        id: "full-combined", title: "全真模拟卷", module: "combined", subject: null,
+        minutes: 540, totalScore: 600, bySubject: true,
+        note: "高等数学 + 英语 + 专业基础综合 · 三科连考（练习参考 540 分钟，考前可选紧凑/不限时）",
+        sections: [
+          { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
+          { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
+          ...MJ.sections.map((sec) => ({ key: sec.key, label: sec.label, subject: sec.subject, mix: cloneMix(sec.mix) }))
+        ]
+      };
+    }
+    return null;
+  }
+  // 试卷题目数：bySubject 遍历各 section.mix.n；普通卷累加 sections.n（阅读大题按 1 道计，子题不重复计）
+  function examPlanQuestionCount(plan) {
+    if (!plan || !Array.isArray(plan.sections)) return 0;
+    let n = 0;
+    plan.sections.forEach((sec) => {
+      if (Array.isArray(sec.mix)) sec.mix.forEach((m) => { n += (m.n || 0); });
+      else n += (sec.n || 0);
+    });
+    return n;
+  }
+  // 考前时长档位：std 标准（考纲参考）/ compact 紧凑 ×0.75 / free 不限时（minutes=0，startSession 不设 end）
+  function examDurationOptions(plan) {
+    const std = plan && plan.minutes ? plan.minutes : 0;
+    const opts = [{ key: "std", label: std ? "标准 " + std + " 分钟" : "标准（不限时）", minutes: std }];
+    if (std) opts.push({ key: "compact", label: "紧凑 " + Math.round(std * 0.75) + " 分钟", minutes: Math.round(std * 0.75) });
+    opts.push({ key: "free", label: "不限时练习", minutes: 0 });
+    return opts;
+  }
+  // 按用户选择解析实际开考分钟数；非法/缺省回退标准
+  function resolveExamMinutes(plan, choice) {
+    if (!plan) return 0;
+    if (choice === "free") return 0;
+    if (choice === "compact" && plan.minutes) return Math.round(plan.minutes * 0.75);
+    return plan.minutes || 0;
+  }
   /* __QA_PURE_END__ */
 
   /* 主题持久化：主 key 异常时读备份 key */
@@ -1567,38 +1630,6 @@
         })}
       </section>
 
-      <!-- 考纲套卷 -->
-      <section>
-        <div class="section-title">考纲套卷 <span class="muted" style="font-weight:400;font-size:12px">严格按 2027 题型分值</span></div>
-        <div class="exam-stack">
-          ${[
-            { planId: "math-full", ico: "数", icoCls: "",    title: "高数考纲卷" },
-            { planId: "english-full", ico: "英", icoCls: " en", title: "英语考纲卷" },
-            { planId: "public-combined", ico: "文", icoCls: " pub", title: "文化合卷" },
-            { planId: "major-combined", ico: "专", icoCls: " maj", title: "专业合卷" },
-            { planId: "full-combined", ico: "全", icoCls: " full", title: "全真模拟卷" }
-          ].map((p) => {
-            const his = (state.history || []).filter((h) => h.exam && h.exam.planId === p.planId);
-            const last = his[0];
-            const d = last ? new Date(last.at) : null;
-            const md = d ? (d.getMonth()+1) + "/" + d.getDate() : "";
-            return `
-            <div class="exam-card">
-              <div class="exam-row">
-                <span class="exam-ico${p.icoCls}">${p.ico}</span>
-                <span class="exam-main">
-                  <span class="exam-t">${p.title}</span>
-                </span>
-                <div class="exam-btns">
-                  <button class="btn btn-primary btn-sm" data-act="exam" data-plan="${attr(p.planId)}" type="button">开始</button>
-                  <button class="btn btn-ghost btn-sm" data-act="exam-history" data-plan="${attr(p.planId)}" type="button">历史答题</button>
-                </div>
-              </div>
-            </div>`;
-          }).join("")}
-        </div>
-      </section>
-
       <div class="disclaimer">本站为个人学习工具，非广西招生考试院官方平台。题型与分值以 2027 官方大纲为准。</div>
     `;
   }
@@ -1955,6 +1986,7 @@
           sectionOf: s.exam.sectionOf || null
         } : null,
         examSubmitted: !!s.examSubmitted,
+        pausedRemainMs: s.pausedRemainMs || null,
         lastSeenAt: s.lastSeenAt || Date.now(),
         date: localDayKey()
       };
@@ -2032,14 +2064,22 @@
           sectionOf: d.exam.sectionOf || null
         };
       }
+      // #46 暂停冻结的剩余时间：恢复考试时重新起算截止时间（点「继续」即继续计时）
+      var restoredEnd = d.end || null;
+      var restoredPaused = d.pausedRemainMs || null;
+      if (d.exam && restoredPaused > 0 && !restoredEnd) {
+        restoredEnd = Date.now() + restoredPaused;
+        restoredPaused = null;
+      }
       state.session = {
         title: d.title, q: qs, i: Math.min(d.i || 0, qs.length-1),
         sel: d.sel, submitted: d.submitted, results: d.results || {},
         scores: d.scores || null,
         answers: d.answers || null,
         flags: {}, showExp: false, start: d.start || Date.now(),
-        end: d.end || null, exam: examRestored,
+        end: restoredEnd, exam: examRestored,
         examSubmitted: !!d.examSubmitted,
+        pausedRemainMs: restoredPaused,
         lastSeenAt: d.lastSeenAt || Date.now(),
         ordered: !!d.ordered, daily: !!d.daily
       };
@@ -2978,35 +3018,155 @@
   }
 
   /* ========== 模拟考试 ========== */
+  // #44 考前时长档位选择（按卷持久化，缺省标准）
+  function getExamDurChoice(planId) {
+    try { const m = load("gxzsb.examDur", {}); return (m && m[planId]) || "std"; } catch (e) { return "std"; }
+  }
+  function setExamDurChoice(planId, val) {
+    try { const m = load("gxzsb.examDur", {}); m[planId] = val; save("gxzsb.examDur", m); } catch (e) {}
+  }
+  // #43/#46 读取某套卷未完成的考试草稿（内存会话优先，其次 localStorage），供列表显示「继续考试」
+  function getExamDraft(planId) {
+    try {
+      const s = state.session;
+      if (s && s.exam && !s.examSubmitted && s.exam.planId === planId) {
+        return { answered: Object.keys(s.results || {}).length, total: s.q ? s.q.length : 0, paused: !!s.pausedRemainMs };
+      }
+      const raw = localStorage.getItem("gxzsb.session");
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || !d.exam || d.exam.planId !== planId || d.examSubmitted) return null;
+      if (d.results && d.ids && Object.keys(d.results).length >= d.ids.length) return null;
+      return { answered: Object.keys(d.results || {}).length, total: (d.ids || []).length, paused: !!d.pausedRemainMs };
+    } catch (e) { return null; }
+  }
+  const EXAM_META = {
+    "math-full": { label: "高数考纲卷", color: "#3B82F6", icon: "数", tagline: "单选 / 填空 / 计算 / 应用" },
+    "english-full": { label: "英语考纲卷", color: "#8B5CF6", icon: "英", tagline: "词汇语法 / 阅读 / 翻译 / 写作" },
+    "public-combined": { label: "文化合卷", color: "#6366f1", icon: "文", tagline: "数学 + 英语 · 两科连考" },
+    "ee-special": { label: "电工专项", color: "#F97316", icon: "电", tagline: "单选 / 判断 / 填空 / 应用" },
+    "c-special": { label: "C 语言专项", color: "#10B981", icon: "C", tagline: "单选 / 判断 / 填空 / 应用" },
+    "net-special": { label: "计网专项", color: "#06B6D4", icon: "网", tagline: "单选 / 判断 / 填空 / 应用" },
+    "major-combined": { label: "专业综合合卷", color: "#F97316", icon: "专", tagline: "电工 + C + 计网 · 三科合卷" },
+    "full-combined": { label: "全真模拟卷", color: "#7c3aed", icon: "全", tagline: "数学 + 英语 + 专业 · 三科连考" }
+  };
+  const EXAM_GROUPS = [
+    { title: "公共基础课", ids: ["math-full", "english-full", "public-combined"] },
+    { title: "专业基础课", ids: ["ee-special", "c-special", "net-special", "major-combined"] },
+    { title: "综合模拟", ids: ["full-combined"] }
+  ];
+
   function viewMock() {
     setTitle("模拟考试", true);
     const plans = D.EXAM_PLANS || {};
-    const cards = [
-      { id: "math-full", label: "高数考纲卷", desc: "单选/填空/计算/应用 · 120 分钟", color: "#3B82F6", icon: "数" },
-      { id: "english-full", label: "英语考纲卷", desc: "词汇语法/阅读/翻译/写作 · 120 分钟", color: "#8B5CF6", icon: "英" },
-      { id: "public-combined", label: "文化合卷", desc: "数学 + 英语 · 120 分钟", color: "#6366f1", icon: "文" },
-      { id: "ee-special", label: "电工专项", desc: "50 道高频易错 · 60 分钟", color: "#F97316", icon: "电" },
-      { id: "c-special", label: "C 语言专项", desc: "50 道高频易错 · 60 分钟", color: "#10B981", icon: "C" },
-      { id: "net-special", label: "计网专项", desc: "50 道高频易错 · 60 分钟", color: "#06B6D4", icon: "网" },
-      { id: "major-combined", label: "专业综合合卷", desc: "电工 + C + 计网 · 150 分钟", color: "#F97316", icon: "专" },
-      { id: "full-combined", label: "全真模拟卷", desc: "数学 + 英语 + 专业 · 240 分钟", color: "#7c3aed", icon: "全" },
-    ];
+    const bestOf = (pid) => {
+      const hs = (state.history || []).filter((h) => h.exam && h.exam.planId === pid);
+      if (!hs.length) return null;
+      return hs.reduce((b, h) => (!b || (h.score || 0) > (b.score || 0)) ? h : b, null);
+    };
+    const cardHtml = (id) => {
+      const meta = EXAM_META[id] || { label: id, color: "var(--primary)", icon: "考", tagline: "" };
+      const plan = buildExamPlan(plans, id);
+      if (!plan) {
+        return `<div class="exam-card exam-card-disabled">
+          <span class="exam-ico" style="background:${meta.color}">${meta.icon}</span>
+          <span class="exam-main"><span class="exam-t">${esc(meta.label)}</span><span class="exam-s">试卷配置加载中…</span></span>
+        </div>`;
+      }
+      const qn = examPlanQuestionCount(plan);
+      const mins = plan.minutes;
+      const draft = getExamDraft(id);
+      const best = bestOf(id);
+      const pills = [
+        `<span class="pill">${mins ? "限时 " + mins + " 分钟" : "不限时"}</span>`,
+        `<span class="pill">交卷出分</span>`,
+        `<span class="pill">可对答案</span>`
+      ].join("");
+      const bestHtml = best ? `<span class="exam-best">🏆 最佳 ${best.score}/${best.fullScore} 分 · 正确率 ${best.acc}%</span>` : "";
+      const draftHtml = draft ? `<span class="exam-draft">● 有未完成考试 · 已答 ${draft.answered}/${draft.total} 题${draft.paused ? " · 已暂停" : ""}</span>` : "";
+      const actions = draft
+        ? `<div class="exam-btns">
+             <button class="btn btn-primary btn-sm" data-act="exam-resume" data-plan="${attr(id)}" type="button">继续考试</button>
+             <button class="btn btn-ghost btn-sm" data-act="exam-start" data-plan="${attr(id)}" type="button">重新开始</button>
+           </div>`
+        : `<div class="exam-btns">
+             <button class="btn btn-primary btn-sm" data-act="exam-start" data-plan="${attr(id)}" type="button">开始</button>
+             ${best ? `<button class="btn btn-ghost btn-sm" data-act="exam-history" data-plan="${attr(id)}" type="button">历史</button>` : ""}
+           </div>`;
+      return `<div class="exam-card exam-card-v2">
+        <span class="exam-ico" style="background:${meta.color}">${meta.icon}</span>
+        <span class="exam-main">
+          <span class="exam-t">${esc(meta.label)}</span>
+          <span class="exam-s">${esc(meta.tagline || "")} · ${qn} 题 · ${mins ? mins + " 分钟" : "不限时"} · ${plan.totalScore} 分</span>
+          <span class="exam-meta">${pills}</span>
+          ${draftHtml}${bestHtml}
+        </span>
+        ${actions}
+      </div>`;
+    };
+    const groupsHtml = EXAM_GROUPS.map((g) => `
+      <div class="exam-group-title">${g.title}</div>
+      <div class="exam-stack">${g.ids.map(cardHtml).join("")}</div>
+    `).join("");
     return `
       <div class="section-title">选择试卷</div>
-      <div class="exam-stack">
-        ${cards.map((c) => `
-          <button class="exam-card" data-act="exam" data-plan="${attr(c.id)}" type="button" ${(c.id === "full-combined" || c.id === "public-combined" || plans[c.id]) ? "" : "disabled"}>
-            <span class="exam-ico" style="background:${c.color}">${c.icon}</span>
-            <span class="exam-main">
-              <span class="exam-t">${esc(c.label)}</span>
-              <span class="exam-s">${esc(c.desc)}</span>
-              <span class="exam-meta"><span class="pill">限时</span><span class="pill">交卷出分</span><span class="pill">可对答案</span></span>
-            </span>
-            <span class="exam-go">开始</span>
-          </button>
-        `).join("")}
+      ${groupsHtml}
+      <div class="disclaimer">模拟卷按考纲结构自动组卷，交卷后可查看得分与解析；考前可选择标准 / 紧凑 / 不限时时长。</div>
+    `;
+  }
+
+  // #44 考前确认页：卷结构 + 题量分值 + 时长档位 + 草稿继续
+  function viewExamStart(planId) {
+    setTitle("考前确认", true);
+    const plans = D.EXAM_PLANS || {};
+    const plan = buildExamPlan(plans, planId);
+    if (!plan) {
+      return `<div class="empty">试卷配置加载中，请稍后再试<div><button class="btn btn-primary" data-nav="mock" type="button">返回模拟考</button></div></div>`;
+    }
+    const qn = examPlanQuestionCount(plan);
+    const choice = getExamDurChoice(planId);
+    const opts = examDurationOptions(plan);
+    const draft = getExamDraft(planId);
+    const meta = EXAM_META[planId] || { color: "var(--primary)", icon: "考" };
+    const secHtml = (plan.sections || []).map((sec) => {
+      if (Array.isArray(sec.mix)) {
+        const n = sec.mix.reduce((a, m) => a + (m.n || 0), 0);
+        const score = sec.mix.reduce((a, m) => a + (m.n || 0) * (m.each || 0), 0);
+        return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${n} 题 · 约 ${Math.round(score)} 分</span></div>`;
+      }
+      return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${sec.n} 题 · ${sec.target || (sec.n * (sec.each || 0))} 分</span></div>`;
+    }).join("");
+    const durChips = opts.map((o) =>
+      `<button class="chip ${choice === o.key ? "is-active" : ""}" data-act="exam-duration" data-plan="${attr(planId)}" data-min="${o.key}" type="button">${esc(o.label)}</button>`
+    ).join("");
+    return `
+      <div class="card exam-start-card">
+        <div class="exam-start-head">
+          <span class="exam-ico" style="background:${meta.color}">${meta.icon}</span>
+          <div style="min-width:0">
+            <div class="exam-t" style="font-size:19px">${esc(plan.title)}</div>
+            <div class="muted" style="font-size:12px;margin-top:2px">共 ${qn} 题 · ${plan.totalScore} 分 · 标准 ${plan.minutes ? plan.minutes + " 分钟" : "不限时"}</div>
+          </div>
+        </div>
+        <div class="exam-start-note muted">${esc(plan.note || "")}</div>
+        <div class="exam-start-secs">${secHtml}</div>
       </div>
-      <div class="disclaimer">模拟卷按考纲结构自动组卷，交卷后可查看得分与解析。</div>
+      <div class="card" style="padding:14px 16px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:10px">选择答题时长</div>
+        <div class="chip-row">${durChips}</div>
+        <div class="muted" style="font-size:11px;margin-top:8px;line-height:1.6">紧凑档约为标准时长的 75%；不限时不启用倒计时，适合日常练习。</div>
+      </div>
+      ${draft ? `<div class="card exam-draft-card">
+        <div>● 该卷有未完成考试（已答 ${draft.answered}/${draft.total} 题${draft.paused ? " · 已暂停" : ""}）</div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn btn-primary" data-act="exam-resume" data-plan="${attr(planId)}" type="button" style="flex:1">继续考试</button>
+          <button class="btn btn-ghost" data-act="exam" data-plan="${attr(planId)}" type="button" style="flex:1">放弃并重新开始</button>
+        </div>
+      </div>` : ""}
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button class="btn btn-ghost" data-nav="mock" type="button" style="flex:1">返回列表</button>
+        <button class="btn btn-primary" data-act="exam" data-plan="${attr(planId)}" type="button" style="flex:2;height:48px;font-size:15px;font-weight:700">开始考试</button>
+      </div>
     `;
   }
 
@@ -4417,7 +4577,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.1.9"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.0"}</div>
       </div>
     `;
   }
@@ -5723,6 +5883,7 @@ function formulaFilter() {
       else if (route === "report") app.innerHTML = viewReport();
       else if (route === "exam-history") app.innerHTML = viewExamHistory();
       else if (route === "mock") app.innerHTML = viewMock();
+      else if (route === "exam-start") app.innerHTML = viewExamStart(params[0] ? decodeURIComponent(params[0]) : "");
       else if (route === "stats") app.innerHTML = viewStats();
       else if (route === "wrong") app.innerHTML = viewWrong();
       else if (route === "formula") app.innerHTML = viewFormula();
@@ -6312,6 +6473,11 @@ function formulaFilter() {
       state.examHistoryPlan = t.getAttribute("data-plan");
       location.hash = "#/exam-history";
     }
+    else if (act === "exam-start") {
+      // #44 模考列表 → 考前确认页（卷结构/时长档位/草稿继续）
+      const pid = t.getAttribute("data-plan");
+      location.hash = "#/exam-start/" + encodeURIComponent(pid);
+    }
     else if (act === "view-history") {
       const hid = t.getAttribute("data-id");
       const h = (state.history || []).find((x) => x.id === hid);
@@ -6331,46 +6497,11 @@ function formulaFilter() {
       go("practice"); render();
     } else if (act === "exam") {
       const planId = t.getAttribute("data-plan");
-      let plan = (D.EXAM_PLANS || {})[planId];
-      // 全真模拟卷：动态合并数学+英语+专业合卷
-      if (!plan && planId === "full-combined") {
-        const M = (D.EXAM_PLANS || {})["math-full"];
-        const E = (D.EXAM_PLANS || {})["english-full"];
-        const MJ = (D.EXAM_PLANS || {})["major-combined"];
-        if (M && E && MJ) {
-          // 修正专业合卷分值：每科从105分调到100分（判断3→4分，计算15→10分）
-          const fixMix = (mix) => mix.map(m => {
-            if (m.type === "judge") return { ...m, each: 4 };
-            if (m.type === "calc") return { ...m, each: 10 };
-            return m;
-          });
-          plan = {
-            id: "full-combined", title: "全真模拟卷", bySubject: true,
-            minutes: 240, totalScore: 600,
-            sections: [
-              { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map(s => ({ type: s.type, n: s.n, each: s.each })) },
-              { key: "english", label: "英语", subject: "英语", mix: E.sections.map(s => ({ type: s.type, n: s.n, each: s.each })) },
-              ...MJ.sections.map(sec => ({ key: sec.key, label: sec.label, subject: sec.subject, mix: fixMix(sec.mix) }))
-            ]
-          };
-        }
-      }
-      // 文化综合合卷：动态合并数学+英语
-      if (!plan && planId === "public-combined") {
-        const M = (D.EXAM_PLANS || {})["math-full"];
-        const E = (D.EXAM_PLANS || {})["english-full"];
-        if (M && E) {
-          plan = {
-            id: "public-combined", title: "文化合卷", bySubject: true,
-            minutes: 120, totalScore: 300,
-            sections: [
-              { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map(s => ({ type: s.type, n: s.n, each: s.each })) },
-              { key: "english", label: "英语", subject: "英语", mix: E.sections.map(s => ({ type: s.type, n: s.n, each: s.each })) }
-            ]
-          };
-        }
-      }
+      // #43/#44/#47 统一走 buildExamPlan（静态卷 + 文化/全真动态合卷，时长已校准）
+      let plan = buildExamPlan(D.EXAM_PLANS || {}, planId);
       if (!plan) { toast("试卷配置加载中，请稍后再试"); return; }
+      // #44 考前页选择的时长档位（标准/紧凑/不限时），缺省回退标准
+      const chosenMin = resolveExamMinutes(plan, getExamDurChoice(planId));
 
       // 按需加载科目题库：检查这套卷需要哪些科目，先加载再组卷
       var neededSubjects = [];
@@ -6382,19 +6513,17 @@ function formulaFilter() {
       var notLoaded = neededSubjects.filter(function(s) { return !window.isSubjectBankLoaded || !window.isSubjectBankLoaded(s); });
       if (notLoaded.length) {
         toast("正在加载题库…", 2000);
-        var self = t;
-        Promise.all(notLoaded.map(function(s) { return window.loadSubjectBank(s); })).then(function() {
-          // 加载完后重建题库快照，再重新触发组卷
+        // #45 改 async await：加载完成后重建题库快照并继续本组卷流程，不再用游离按钮 dispatchEvent 重触发（脱离 document 不冒泡，弱网首载会卡死）
+        try {
+          await Promise.all(notLoaded.map(function(s) { return window.loadSubjectBank(s); }));
           D = window.STUDY_DATA || {};
           Q = buildQ(D);
-          render();
-          // 重新执行 exam 动作
-          var evt = new Event('click');
-          setTimeout(function() { self.dispatchEvent(evt); }, 100);
-        }).catch(function() {
+          Q_BY_ID = new Map(Q.map(function(q) { return [q.id, q]; }));
+          _subjTotalCache = null;
+        } catch (e) {
           toast("题库加载失败，请刷新重试");
-        });
-        return;
+          return;
+        }
       }
 
       // 组卷 - 按大纲章节比例抽题
@@ -6415,7 +6544,8 @@ function formulaFilter() {
           if (!byCh[c]) byCh[c] = [];
           byCh[c].push(q);
         });
-        Object.values(byCh).forEach((arr) => shuffle(arr));
+        // shuffle 返回新数组（不原地改），必须回写 byCh[c]，否则组内顺序不变、每次组卷完全相同
+        Object.keys(byCh).forEach((c) => { byCh[c] = shuffle(byCh[c]); });
         const chapters = Object.keys(byCh);
         const picked = [];
         let idx = 0;
@@ -6435,7 +6565,7 @@ function formulaFilter() {
         // 题量不够：回退，不再排除上次考题
         if (picked.length < n && lastExam && lastExam.ids) {
           lastExam.ids.forEach((id) => used.delete(id));
-          Object.values(byCh).forEach((arr) => shuffle(arr));
+          Object.keys(byCh).forEach((c) => { byCh[c] = shuffle(byCh[c]); });
           const ch2 = Object.keys(byCh);
           let i2 = 0;
           while (picked.length < n && ch2.length) {
@@ -6482,7 +6612,7 @@ function formulaFilter() {
       startSession({
         ids: items.map((x) => x.id),
         title: plan.title,
-        minutes: plan.minutes,
+        minutes: chosenMin,
         exam: {
           planId: planId,
           plan,
@@ -6490,6 +6620,28 @@ function formulaFilter() {
           sectionOf: Object.fromEntries(items.map((x) => [x.id, x])),
         },
       });
+    } else if (act === "exam-duration") {
+      // #44 考前页切换时长档位（标准/紧凑/不限时），按卷持久化后重绘
+      const pid = t.getAttribute("data-plan");
+      const key = t.getAttribute("data-min");
+      setExamDurChoice(pid, key);
+      render();
+    } else if (act === "exam-resume") {
+      // #46 从模考列表/考前页继续未完成考试：内存会话优先（含暂停冻结的剩余时间），否则从草稿恢复
+      const pid = t.getAttribute("data-plan");
+      const s0 = state.session;
+      if (s0 && s0.exam && !s0.examSubmitted && s0.exam.planId === pid) {
+        if (s0.pausedRemainMs > 0) { s0.end = Date.now() + s0.pausedRemainMs; s0.pausedRemainMs = null; saveSession(); }
+        ensureExamTimer();
+        go("practice"); render();
+        return;
+      }
+      if (restoreSession() && state.session && state.session.exam && state.session.exam.planId === pid) {
+        ensureExamTimer();
+        go("practice"); render();
+        return;
+      }
+      toastLite("未找到可继续的考试");
     } else if (act === "by-reason") {
       const r = t.getAttribute("data-r");
       const ids = Object.keys(state.wrong).filter((id) => state.wrong[id].reason === r);
@@ -6572,10 +6724,13 @@ function formulaFilter() {
     } else if (act === "pause-exam") {
       const s = state.session;
       if (!s || !s.exam || s.examSubmitted) return;
-      // 保存草稿（saveSession 已在每次答题时调用），退出到模拟考列表；下次进入时自动恢复
+      // #46 真正冻结倒计时：记录剩余毫秒并清空绝对截止时间，避免离开页面期间时间照走、恢复即超时自动交卷
+      const remain = examRemainMs();
+      if (remain != null && remain > 0) s.pausedRemainMs = remain;
+      s.end = null;
       saveSession();
       stopExamTimer();
-      toastLite("已暂停，进度已保存。下次从模拟考入口继续。");
+      toastLite("已暂停，剩余时间已保留，可在「模拟考」页继续");
       go("mock");
       render();
     } else if (act === "wrong-tab") {

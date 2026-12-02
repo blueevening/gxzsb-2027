@@ -4,6 +4,8 @@
 # （词汇单选/阅读/填空），主观题跳过；交卷后断言客观得分 100/100、主观待评 50、未答 0。
 import asyncio, os, sys
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _exam_nav import start_exam
 BASE = os.environ.get("GXZSB_BASE", "http://127.0.0.1:8194/index.html")
 SHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots")
 os.makedirs(SHOT, exist_ok=True)
@@ -45,8 +47,7 @@ async def main():
         await pg.wait_for_function("() => window.__debug && window.STUDY_DATA && window.STUDY_DATA.questions && window.STUDY_DATA.questions.length>=2391", timeout=60000)
         await pg.wait_for_timeout(400)
         await pg.evaluate("()=>{ if(window.__debug&&window.__debug.state) window.__debug.state.practiceMode='test'; }")
-        await pg.click('[data-act="exam"][data-plan="english-full"]')
-        await pg.wait_for_selector(".practice-wrap", timeout=25000)
+        await start_exam(pg, "english-full")
         await pg.wait_for_timeout(600)
         n = await pg.evaluate("()=>window.__debug.state.session.q.length")
 
