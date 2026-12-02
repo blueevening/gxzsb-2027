@@ -1469,8 +1469,8 @@
     ];
     const SYL_EN = [
       { label: "\u8bcd\u6c47\u8bed\u6cd5\u5355\u9009", desc: "20\u9898 \u00b7 40\u5206" },
-      { label: "\u9605\u8bfb", desc: "25+5\u9898 \u00b7 60\u5206" },
-      { label: "\u7ffb\u8bd1", desc: "8+1\u9898 \u00b7 32\u5206" },
+      { label: "\u9605\u8bfb", desc: "30\u9898 \u00b7 60\u5206" },
+      { label: "\u7ffb\u8bd1", desc: "9\u9898 \u00b7 32\u5206" },
       { label: "\u5199\u4f5c", desc: "1\u9898 \u00b7 18\u5206" }
     ];
     const SYL_MAJ = [
@@ -4570,7 +4570,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.1"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.2"}</div>
       </div>
     `;
   }
