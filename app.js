@@ -1462,22 +1462,22 @@
         )
         .join("");
     const SYL_MATH = [
-      { label: "\u5355\u9879\u9009\u62e9", desc: "10 \u9898 \u00d7 5 \u5206 = 50 \u5206" },
-      { label: "\u586b\u7a7a", desc: "4 \u9898 \u00d7 5 \u5206 = 20 \u5206" },
-      { label: "\u89e3\u7b54", desc: "7 \u9898 \u00d7 8 \u5206 = 56 \u5206" },
-      { label: "\u5e94\u7528", desc: "2 \u9898 \u00d7 12 \u5206 = 24 \u5206" }
+      { label: "\u5355\u9879\u9009\u62e9", desc: "10\u9898 \u00b7 50\u5206" },
+      { label: "\u586b\u7a7a", desc: "4\u9898 \u00b7 20\u5206" },
+      { label: "\u89e3\u7b54", desc: "7\u9898 \u00b7 56\u5206" },
+      { label: "\u5e94\u7528", desc: "2\u9898 \u00b7 24\u5206" }
     ];
     const SYL_EN = [
-      { label: "\u8bcd\u6c47\u8bed\u6cd5\u5355\u9009", desc: "20 \u9898 = 40 \u5206" },
-      { label: "\u9605\u8bfb", desc: "\u5355\u9009 50 + \u586b\u7a7a 10 = 60 \u5206" },
-      { label: "\u7ffb\u8bd1", desc: "8+1 \u9898 = 32 \u5206" },
-      { label: "\u5199\u4f5c", desc: "1 \u9898 = 18 \u5206" }
+      { label: "\u8bcd\u6c47\u8bed\u6cd5\u5355\u9009", desc: "20\u9898 \u00b7 40\u5206" },
+      { label: "\u9605\u8bfb", desc: "25+5\u9898 \u00b7 60\u5206" },
+      { label: "\u7ffb\u8bd1", desc: "8+1\u9898 \u00b7 32\u5206" },
+      { label: "\u5199\u4f5c", desc: "1\u9898 \u00b7 18\u5206" }
     ];
     const SYL_MAJ = [
-      { label: "\u5355\u9879\u9009\u62e9", desc: "30 \u9898 = 120 \u5206" },
-      { label: "\u5224\u65ad", desc: "15 \u9898 = 45 \u5206" },
-      { label: "\u586b\u7a7a", desc: "30 \u9898 = 60 \u5206" },
-      { label: "\u5e94\u7528", desc: "6 \u9898 = 75 \u5206" }
+      { label: "\u5355\u9879\u9009\u62e9", desc: "30\u9898 \u00b7 120\u5206" },
+      { label: "\u5224\u65ad", desc: "15\u9898 \u00b7 45\u5206" },
+      { label: "\u586b\u7a7a", desc: "30\u9898 \u00b7 60\u5206" },
+      { label: "\u5e94\u7528", desc: "6\u9898 \u00b7 75\u5206" }
     ];
     function outlineCard(opt) {
       return `
@@ -1490,9 +1490,7 @@
             <div class="oc-score"><b>${opt.score}</b><span>分</span></div>
           </header>
           <div class="oc-meta">
-            <span class="pill">${opt.minutes} 分钟</span>
-            <span class="pill">${esc(opt.form)}</span>
-            ${opt.extra ? `<span class="pill">${esc(opt.extra)}</span>` : ""}
+            <span class="pill">${esc(opt.metaLabel || (opt.minutes + " 分钟"))}</span>
           </div>
           <div class="oc-types">${opt.typesHtml || ""}</div>
         </article>
@@ -1577,11 +1575,9 @@
         <div class="section-title">按大纲备考 <span class="muted" style="font-weight:400;font-size:12px">公共两科各 150 · 专业合卷 300</span></div>
         ${outlineCard({
           title: "高等数学",
-          sub: "公共基础课 · 单独考试 · 一元微积分 + 常微分方程",
+          sub: "一元微积分 · 常微分方程",
           score: 150,
           minutes: 120,
-          form: "闭卷笔试",
-          extra: "考纲 2 大块",
           typesHtml: typePill(SYL_MATH),
           progLabel: "已练 " + mathP.done + " / " + mathP.total + " 题",
           progText: (mathP.acc == null ? "正确率 —" : "正确率 " + mathP.acc + "%"),
@@ -1595,11 +1591,9 @@
         })}
         ${outlineCard({
           title: "英语",
-          sub: "公共基础课 · 单独考试 · 词汇语法 / 阅读 / 翻译 / 写作",
+          sub: "词汇语法 · 阅读 · 翻译 · 写作",
           score: 150,
           minutes: 120,
-          form: "闭卷笔试",
-          extra: "考纲 4 部分",
           typesHtml: typePill(SYL_EN),
           progLabel: "已练 " + enP.done + " / " + enP.total + " 题",
           progText: (enP.acc == null ? "正确率 —" : "正确率 " + enP.acc + "%"),
@@ -1613,11 +1607,10 @@
         })}
         ${outlineCard({
           title: "专业基础综合课（合卷）",
-          sub: "电工电子 100 + C语言 100 + 计算机网络 100 · 同卷连考",
+          sub: "电工电子 + C语言 + 计算机网络 · 各100分",
           score: 300,
           minutes: 150,
-          form: "合卷 150 分钟",
-          extra: "单选/判断/填空/应用",
+          metaLabel: "合卷 150 分钟",
           typesHtml: typePill(SYL_MAJ),
           progLabel: "三科合计进度（按 100 分权重）",
           progText: majP.acc == null ? "正确率 —" : "正确率 " + majP.acc + "%",
@@ -4577,7 +4570,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.0"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.1"}</div>
       </div>
     `;
   }
