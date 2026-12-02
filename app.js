@@ -401,7 +401,7 @@
       return {
         id: "public-combined", title: "文化合卷", module: "public", subject: null,
         minutes: 240, totalScore: 300, bySubject: true,
-        note: "高等数学 + 英语 · 两科连考（考纲参考 240 分钟，考前可选紧凑/不限时）",
+        note: "高等数学 + 英语 · 两科连考（标准 240 分钟）",
         sections: [
           { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
           { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each, subN: s.subN, subEach: s.subEach })) }
@@ -416,7 +416,7 @@
       return {
         id: "full-combined", title: "全真模拟卷", module: "combined", subject: null,
         minutes: 540, totalScore: 600, bySubject: true,
-        note: "数学23 + 英语60 + 专业81 = 164题/600分；考纲连考参考390分钟，本练习卷标准540分钟，可选紧凑/不限时",
+        note: "数学23 + 英语60 + 专业81 = 164题/600分；考纲连考参考390分钟，本练习卷标准540分钟",
         sections: [
           { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
           { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each, subN: s.subN, subEach: s.subEach })) },
@@ -454,21 +454,6 @@
       }
     });
     return n;
-  }
-  // 考前时长档位：std 标准（考纲参考）/ compact 紧凑 ×0.75 / free 不限时（minutes=0，startSession 不设 end）
-  function examDurationOptions(plan) {
-    const std = plan && plan.minutes ? plan.minutes : 0;
-    const opts = [{ key: "std", label: std ? "标准 " + std + " 分钟" : "标准（不限时）", minutes: std }];
-    if (std) opts.push({ key: "compact", label: "紧凑 " + Math.round(std * 0.75) + " 分钟", minutes: Math.round(std * 0.75) });
-    opts.push({ key: "free", label: "不限时练习", minutes: 0 });
-    return opts;
-  }
-  // 按用户选择解析实际开考分钟数；非法/缺省回退标准
-  function resolveExamMinutes(plan, choice) {
-    if (!plan) return 0;
-    if (choice === "free") return 0;
-    if (choice === "compact" && plan.minutes) return Math.round(plan.minutes * 0.75);
-    return plan.minutes || 0;
   }
   /* __QA_PURE_END__ */
 
@@ -2278,7 +2263,9 @@
     setTitle(s.q.length ? `${s.title}` : "练习", true);
     const keys = ["A", "B", "C", "D"];
     // #24 阅读题左右分屏：passage/stem/image 预计算，reading 题移入分屏左列，其余题型保持原顺序
-    const passageHtml = q.passage ? '<div class="q-passage"><div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--primary)">📖 阅读文章</div>' + q.passage.split('\n\n').map(p => `<p>${mathHtml(p)}</p>`).join('') + '</div>' : '';
+    // V5.2.4 文章标题外层展示：reading 题组与阅读填空(fill)共用 passageHtml；q.title 由题库标题补丁挂载，无标题时不渲染（不影响其他题型）
+    const passageTitleHtml = q.title ? `<div class="q-passage-title" style="font-size:15px;font-weight:700;line-height:1.55;margin:0 0 10px;color:var(--text)">${mathHtml(q.title)}</div>` : '';
+    const passageHtml = q.passage ? '<div class="q-passage">' + passageTitleHtml + '<div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--primary)">📖 阅读文章</div>' + q.passage.split('\n\n').map(p => `<p>${mathHtml(p)}</p>`).join('') + '</div>' : '';
     const stemHtml = isCodeQuestion(q.stem) ? `<div class="q-stem q-code">${mathHtml(q.stem)}</div>` : `<div class="q-stem">${mathHtml(q.stem)}</div>`;
     const imageHtml = q.image ? '<div class="q-img" style="margin:12px 0;text-align:center">' + q.image + '</div>' : '';
     const done = q.id in s.results;
@@ -3031,12 +3018,6 @@
 
   /* ========== 模拟考试 ========== */
   // #44 考前时长档位选择（按卷持久化，缺省标准）
-  function getExamDurChoice(planId) {
-    try { const m = load("gxzsb.examDur", {}); return (m && m[planId]) || "std"; } catch (e) { return "std"; }
-  }
-  function setExamDurChoice(planId, val) {
-    try { const m = load("gxzsb.examDur", {}); m[planId] = val; save("gxzsb.examDur", m); } catch (e) {}
-  }
   // #43/#46 读取某套卷未完成的考试草稿（内存会话优先，其次 localStorage），供列表显示「继续考试」
   function getExamDraft(planId) {
     try {
@@ -3123,11 +3104,11 @@
     return `
       <div class="section-title">选择试卷</div>
       ${groupsHtml}
-      <div class="disclaimer">模拟卷按考纲结构自动组卷，交卷后可查看得分与解析；考前可选择标准 / 紧凑 / 不限时时长。</div>
+      <div class="disclaimer">模拟卷按考纲结构自动组卷，交卷后可查看得分与解析；各卷统一按标准时长限时作答。</div>
     `;
   }
 
-  // #44 考前确认页：卷结构 + 题量分值 + 时长档位 + 草稿继续
+  // #44 考前确认页：卷结构 + 题量分值 + 统一标准时长 + 草稿继续（V5.2.4 起不再分紧凑/不限时档）
   function viewExamStart(planId) {
     setTitle("考前确认", true);
     const plans = D.EXAM_PLANS || {};
@@ -3136,8 +3117,6 @@
       return `<div class="empty">试卷配置加载中，请稍后再试<div><button class="btn btn-primary" data-nav="mock" type="button">返回模拟考</button></div></div>`;
     }
     const qn = examPlanAnswerCount(plan);
-    const choice = getExamDurChoice(planId);
-    const opts = examDurationOptions(plan);
     const draft = getExamDraft(planId);
     const meta = EXAM_META[planId] || { color: "var(--primary)", icon: "考" };
     // 分段作答小题数：阅读题组按 subN 展开；专业三科为题库均分方案，标注「均分」
@@ -3156,25 +3135,17 @@
       }
       return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${secAnswerN(sec)} 题 · ${sec.target || (sec.n * (sec.each || 0))} 分</span></div>`;
     }).join("");
-    const durChips = opts.map((o) =>
-      `<button class="chip ${choice === o.key ? "is-active" : ""}" data-act="exam-duration" data-plan="${attr(planId)}" data-min="${o.key}" type="button">${esc(o.label)}</button>`
-    ).join("");
     return `
       <div class="card exam-start-card">
         <div class="exam-start-head">
           <span class="exam-ico" style="background:${meta.color}">${meta.icon}</span>
           <div style="min-width:0">
             <div class="exam-t" style="font-size:19px">${esc(plan.title)}</div>
-            <div class="muted" style="font-size:12px;margin-top:2px">共 ${qn} 题 · ${plan.totalScore} 分 · 标准 ${plan.minutes ? plan.minutes + " 分钟" : "不限时"}</div>
+            <div class="muted" style="font-size:12px;margin-top:2px">共 ${qn} 题 · ${plan.totalScore} 分 · 限时 ${plan.minutes ? plan.minutes + " 分钟" : "不限时"}</div>
           </div>
         </div>
         <div class="exam-start-note muted">${esc(plan.note || "")}</div>
         <div class="exam-start-secs">${secHtml}</div>
-      </div>
-      <div class="card" style="padding:14px 16px">
-        <div style="font-size:13px;font-weight:700;margin-bottom:10px">选择答题时长</div>
-        <div class="chip-row">${durChips}</div>
-        <div class="muted" style="font-size:11px;margin-top:8px;line-height:1.6">紧凑档约为标准时长的 75%；不限时不启用倒计时，适合日常练习。</div>
       </div>
       ${draft ? `<div class="card exam-draft-card">
         <div>● 该卷有未完成考试（已答 ${draft.answered}/${draft.total} 题${draft.paused ? " · 已暂停" : ""}）</div>
@@ -4597,7 +4568,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.3"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.4"}</div>
       </div>
     `;
   }
@@ -6520,8 +6491,8 @@ function formulaFilter() {
       // #43/#44/#47 统一走 buildExamPlan（静态卷 + 文化/全真动态合卷，时长已校准）
       let plan = buildExamPlan(D.EXAM_PLANS || {}, planId);
       if (!plan) { toast("试卷配置加载中，请稍后再试"); return; }
-      // #44 考前页选择的时长档位（标准/紧凑/不限时），缺省回退标准
-      const chosenMin = resolveExamMinutes(plan, getExamDurChoice(planId));
+      // V5.2.4 起统一按试卷标准时长开考（不再提供紧凑/不限时档位）；时长仍由 plan.minutes 配置驱动
+      const chosenMin = plan.minutes || 0;
 
       // 按需加载科目题库：检查这套卷需要哪些科目，先加载再组卷
       var neededSubjects = [];
@@ -6640,12 +6611,6 @@ function formulaFilter() {
           sectionOf: Object.fromEntries(items.map((x) => [x.id, x])),
         },
       });
-    } else if (act === "exam-duration") {
-      // #44 考前页切换时长档位（标准/紧凑/不限时），按卷持久化后重绘
-      const pid = t.getAttribute("data-plan");
-      const key = t.getAttribute("data-min");
-      setExamDurChoice(pid, key);
-      render();
     } else if (act === "exam-resume") {
       // #46 从模考列表/考前页继续未完成考试：内存会话优先（含暂停冻结的剩余时间），否则从草稿恢复
       const pid = t.getAttribute("data-plan");

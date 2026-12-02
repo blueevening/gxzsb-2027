@@ -45,10 +45,24 @@ async def main():
         ok = r.get("found") and not r.get("hasSub") and "and little legal protection" in r.get("text","") and "have no" in r.get("text","")
         log(ok, "英语填空 fill-fill01 第5空无 <sub>、and 完整、占位正常")
         if not ok: failures.append("fill-fill01 渲染异常 " + str(r)[:200])
+        fillTitle = await pg.evaluate("""() => {
+            const el = document.querySelector('.q-passage-title');
+            return { found: !!el, text: el ? el.textContent.trim() : '' };
+        }""")
+        ftOk = fillTitle.get("found") and "Gig Economy" in fillTitle.get("text", "")
+        log(ftOk, "阅读填空 fill-fill01 文章区显示标题（" + fillTitle.get("text", "")[:60] + "）")
+        if not ftOk: failures.append("fill-fill01 标题未渲染 " + str(fillTitle)[:200])
         await pg.screenshot(path=os.path.join(SHOT, "reg-fill-fill01.png"))
 
         # 2) 英语阅读 read-read04 作答 5/5
         await open_q(pg, "read-read04")
+        titleInfo = await pg.evaluate("""() => {
+            const el = document.querySelector('.q-passage-title');
+            return { found: !!el, text: el ? el.textContent.trim() : '' };
+        }""")
+        titleOk = titleInfo.get("found") and "Cultural Differences" in titleInfo.get("text", "")
+        log(titleOk, "英语阅读文章区显示标题（" + titleInfo.get("text", "")[:60] + "）")
+        if not titleOk: failures.append("read-read04 标题未渲染 " + str(titleInfo)[:200])
         sels = await pg.evaluate("""() => {
             const s=window.__debug.state.session; const q=s.q[s.i];
             const Q=window.__debug.Q||window.STUDY_DATA.questions; const byId={}; Q.forEach(x=>byId[x.id]=x);

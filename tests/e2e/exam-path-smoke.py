@@ -4,7 +4,7 @@
 # 覆盖：
 #  A 首页删除内嵌「考纲套卷」区块（无 data-act=exam、无该标题），六宫格「模拟考」入口保留；
 #  B 独立模拟考列表：3 个分组 / 8 张卷卡 / 真实题量时长分值 / 无旧硬编码「50 道」；
-#  C 考前确认页：卷结构段 + 时长三档（标准/紧凑/不限时）持久化，紧凑档开考 end-start≈0.75×标准；
+#  C 考前确认页：卷结构段 + 统一标准时长（V5.2.4 起无紧凑/不限时档位），标准档开考 end-start≈标准时长；
 #  D 暂停真冻结：pause-exam 写 pausedRemainMs 且 end=null，列表出现「继续考试」，resume 后 end 重新起算；
 #  E 桌面 1280 / 移动 390 双端零横向溢出、无 pageerror。
 import asyncio, os, sys, json
@@ -80,38 +80,26 @@ async def run(browser, vp, mobile, label, fails, errs):
     if "50 道" in mock["txt"]:
         fails.append(f"{label} 残留 50 道文案")
 
-    # ---------- C 考前确认页 + 紧凑档 ----------
+    # ---------- C 考前确认页：统一标准时长（V5.2.4 起无紧凑/不限时档位） ----------
     await click_visible(pg, '[data-act="exam-start"][data-plan="math-full"]')
     await pg.wait_for_selector(".exam-start-card", timeout=15000)
     await pg.wait_for_timeout(300)
     start = await pg.evaluate("""() => ({
       secs: document.querySelectorAll('.exam-start-sec').length,
-      chips: [...document.querySelectorAll('[data-act=exam-duration]')].map(b => b.getAttribute('data-min')),
-      active: (document.querySelector('[data-act=exam-duration].is-active') || {}).getAttribute
-        ? document.querySelector('[data-act=exam-duration].is-active').getAttribute('data-min') : null
+      chips: document.querySelectorAll('[data-act=exam-duration]').length,
+      durCard: document.body.innerText.includes('选择答题时长'),
+      head: (document.querySelector('.exam-start-head .muted') || {}).textContent || ''
     })""")
     log(start["secs"] == 4, f"[{label}] 高数考前页 4 个题型结构段（实际 {start['secs']}）")
     if start["secs"] != 4:
         fails.append(f"{label} 考前结构段 {start['secs']}")
-    log(start["chips"] == ["std", "compact", "free"], f"[{label}] 时长三档 标准/紧凑/不限时（{start['chips']}）")
-    if start["chips"] != ["std", "compact", "free"]:
-        fails.append(f"{label} 时长档位 {start['chips']}")
-    log(start["active"] == "std", f"[{label}] 默认标准档（实际 {start['active']}）")
-    if start["active"] != "std":
-        fails.append(f"{label} 默认档位 {start['active']}")
-
-    await click_visible(pg, '[data-act="exam-duration"][data-min="compact"]')
-    await pg.wait_for_timeout(300)
-    dur = await pg.evaluate("""() => {
-      const active = document.querySelector('[data-act=exam-duration].is-active');
-      let stored = null;
-      try { stored = JSON.parse(localStorage.getItem('gxzsb.examDur') || '{}'); } catch (e) {}
-      return { active: active ? active.getAttribute('data-min') : null, stored: stored && stored['math-full'] };
-    }""")
-    log(dur["active"] == "compact" and dur["stored"] == "compact",
-        f"[{label}] 切紧凑档并持久化（active={dur['active']}, stored={dur['stored']}）")
-    if not (dur["active"] == "compact" and dur["stored"] == "compact"):
-        fails.append(f"{label} 紧凑档切换/持久化失败")
+    log(start["chips"] == 0 and not start["durCard"],
+        f"[{label}] 考前页无时长档位选择器（chips={start['chips']}, 时长卡片={start['durCard']}）")
+    if start["chips"] != 0 or start["durCard"]:
+        fails.append(f"{label} 仍残留时长档位 UI")
+    log("120 分钟" in start["head"], f"[{label}] 考前页头部显示统一标准时长 120 分钟（{start['head'].strip()}）")
+    if "120 分钟" not in start["head"]:
+        fails.append(f"{label} 考前页标准时长文案异常：{start['head']}")
 
     ov2 = await pg.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
     log(ov2 <= 1, f"[{label}] 考前页无横向溢出（{ov2}px）")
@@ -130,13 +118,13 @@ async def run(browser, vp, mobile, label, fails, errs):
                remain: s.end ? s.end - s.start : null };
     }""")
     log(sess["plan"] == "math-full" and sess["n"] == 23,
-        f"[{label}] 紧凑档开考 math-full 23 题（plan={sess['plan']}, n={sess['n']}）")
+        f"[{label}] 标准时长开考 math-full 23 题（plan={sess['plan']}, n={sess['n']}）")
     if not (sess["plan"] == "math-full" and sess["n"] == 23):
         fails.append(f"{label} 开考组卷异常 {sess}")
-    log(sess["remain"] is not None and abs(sess["remain"] - 90 * 60000) < 2000,
-        f"[{label}] 紧凑档时长≈90 分钟（实际 {round((sess['remain'] or 0) / 60000, 2)} 分）")
-    if not (sess["remain"] is not None and abs(sess["remain"] - 90 * 60000) < 2000):
-        fails.append(f"{label} 紧凑时长错误 {sess['remain']}")
+    log(sess["remain"] is not None and abs(sess["remain"] - 120 * 60000) < 2000,
+        f"[{label}] 标准时长≈120 分钟（实际 {round((sess['remain'] or 0) / 60000, 2)} 分）")
+    if not (sess["remain"] is not None and abs(sess["remain"] - 120 * 60000) < 2000):
+        fails.append(f"{label} 标准时长错误 {sess['remain']}")
 
     # ---------- D 暂停真冻结 + 继续闭环 ----------
     await click_visible(pg, "[data-act=pause-exam]")
@@ -175,7 +163,7 @@ async def run(browser, vp, mobile, label, fails, errs):
         f"[{label}] 继续后回到考试、end 重新起算、pausedRemainMs 已清（route={resumed['route']}, end={resumed['end']}, paused={resumed['paused']}）")
     if not (resumed["route"] == "practice" and resumed["end"] is not None and resumed["paused"] is None):
         fails.append(f"{label} 继续恢复异常 {resumed}")
-    log(resumed["remain"] is not None and resumed["remain"] > 0 and resumed["remain"] <= 90 * 60000 + 2000,
+    log(resumed["remain"] is not None and resumed["remain"] > 0 and resumed["remain"] <= 120 * 60000 + 2000,
         f"[{label}] 继续后剩余时间有效（{round((resumed['remain'] or 0) / 60000, 2)} 分）")
     if not (resumed["remain"] is not None and resumed["remain"] > 0):
         fails.append(f"{label} 继续后剩余时间无效")
