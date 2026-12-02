@@ -25,10 +25,10 @@ window.STUDY_DATA.EXAM_PLANS = {
     subject: "英语",
     minutes: 120,
     totalScore: 150,
-    note: "词汇语法20×2 + 阅读5篇×5题×2 + 填空5组×2 + 英译汉8×3 + 汉译英1×8 + 写作1×18 = 150分",
+    note: "官方60题/150分：词汇语法20 + 阅读单选25(5篇×5) + 阅读填空5 + 英译汉8 + 汉译英1 + 写作1",
     sections: [
       { key: "vocab", type: "single", n: 20, each: 2, label: "词汇与语法", target: 40 },
-      { key: "read", type: "reading", n: 5, each: 10, label: "阅读理解", target: 50, subEach: 2 },
+      { key: "read", type: "reading", n: 5, each: 10, label: "阅读理解", target: 50, subEach: 2, subN: 5 },
       { key: "fill", type: "fill", n: 5, each: 2, label: "填空", target: 10 },
       { key: "trans", type: "translate", n: 8, each: 3, label: "英译汉选择", target: 24 },
       { key: "write1", type: "write", n: 1, each: 8, label: "汉译英", target: 8 },
@@ -42,7 +42,7 @@ window.STUDY_DATA.EXAM_PLANS = {
     module: "major",
     minutes: 150,
     totalScore: 300,
-    note: "电工100 + C语言100 + 计网100 · 按大纲题型分布",
+    note: "官方合卷总量81题/300分（单选30×4+判断15×3+填空30×2+应用6×12.5）；三科各27题为题库均分方案（单选10/判断5/填空10/应用2），官方未规定单科固定题量",
     bySubject: true,
     sections: [
       {
@@ -91,7 +91,7 @@ window.STUDY_DATA.EXAM_PLANS = {
     subject: "电工电子技术基础",
     minutes: 60,
     totalScore: 100,
-    note: "按大纲题型：单选10×4 + 判断5×3 + 填空10×2 + 应用2×12.5",
+    note: "单科均分方案27题/100分：单选10×4 + 判断5×3 + 填空10×2 + 应用2×12.5（官方合卷总量81题，未规定单科题量）",
     sections: [
       { key: "single", type: "single", n: 10, each: 4, label: "单选", target: 40 },
       { key: "judge", type: "judge", n: 5, each: 3, label: "判断", target: 15 },
@@ -107,7 +107,7 @@ window.STUDY_DATA.EXAM_PLANS = {
     subject: "C语言程序设计",
     minutes: 60,
     totalScore: 100,
-    note: "按大纲题型：单选10×4 + 判断5×3 + 填空10×2 + 应用2×12.5",
+    note: "单科均分方案27题/100分：单选10×4 + 判断5×3 + 填空10×2 + 应用2×12.5（官方合卷总量81题，未规定单科题量）",
     sections: [
       { key: "single", type: "single", n: 10, each: 4, label: "单选", target: 40 },
       { key: "judge", type: "judge", n: 5, each: 3, label: "判断", target: 15 },
@@ -123,7 +123,7 @@ window.STUDY_DATA.EXAM_PLANS = {
     subject: "计算机网络基础",
     minutes: 60,
     totalScore: 100,
-    note: "按大纲题型：单选10×4 + 判断5×3 + 填空10×2 + 应用2×12.5",
+    note: "单科均分方案27题/100分：单选10×4 + 判断5×3 + 填空10×2 + 应用2×12.5（官方合卷总量81题，未规定单科题量）",
     sections: [
       { key: "single", type: "single", n: 10, each: 4, label: "单选", target: 40 },
       { key: "judge", type: "judge", n: 5, each: 3, label: "判断", target: 15 },

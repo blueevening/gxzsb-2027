@@ -72,7 +72,7 @@ async def run(browser, vp, mobile, label, fails, errs):
         if g not in mock["titles"]:
             fails.append(f"{label} 缺分组 {g}")
     for needle in ["23 题", "120 分钟", "150 分", "27 题", "60 分钟", "100 分",
-                   "240 分钟", "300 分", "540 分钟", "600 分"]:
+                   "240 分钟", "300 分", "540 分钟", "600 分", "164 题"]:
         log(needle in mock["txt"], f"[{label}] 列表卡片含真实信息「{needle}」")
         if needle not in mock["txt"]:
             fails.append(f"{label} 列表缺 {needle}")

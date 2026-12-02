@@ -60,6 +60,18 @@ async def run(browser, vp, mobile, label, do_random, fails, errs):
             "() => window.__debug && window.STUDY_DATA && window.STUDY_DATA.questions && window.STUDY_DATA.questions.length>=2391",
             timeout=60000)
         await pgF.wait_for_timeout(800)
+        # 先到考前确认页，校验考纲作答口径 164 题（英语阅读按子题展开），再正式开考
+        await pgF.evaluate("() => { location.hash = '#/mock'; }")
+        await pgF.wait_for_selector(".exam-card-v2", timeout=15000)
+        await pgF.wait_for_timeout(200)
+        await click_visible(pgF, '[data-act="exam-start"][data-plan="full-combined"]')
+        await pgF.wait_for_selector(".exam-start-card", timeout=15000)
+        await pgF.wait_for_timeout(300)
+        startText = await pgF.evaluate("() => document.querySelector('.exam-start-card').innerText")
+        log("164 题" in startText and "三科均分" in startText,
+            f"[{label}] 全真考前页显示考纲口径 164 题 + 专业三科均分标注")
+        if not ("164 题" in startText and "三科均分" in startText):
+            fails.append(f"{label} 全真考前页题量/均分标注异常")
         await start_exam(pgF, "full-combined")
         full = await pgF.evaluate("""() => {
             const s = window.__debug.state.session;
