@@ -1906,8 +1906,11 @@
     if (opts.onlyWrong) pool = pool.filter((q) => state.wrong[q.id]);
     if (opts.filterKind === "obj") pool = pool.filter((q) => !isSubjective(q));
     if (opts.filterKind === "subj") pool = pool.filter((q) => isSubjective(q));
-    // 题型筛选（单选/填空/计算等）
-    if (state.filters && Array.isArray(state.filters.type) && state.filters.type.length) {
+    // 题型筛选（单选/填空/计算等）。
+    // V5.2.5 P0：模考会话（opts.exam）由 exam act 按考纲显式组卷，ids 与题型配比是权威结果，
+    // 绝不能再被题库页遗留的 state.filters.type 二次裁剪——否则用户在题库筛过「阅读」后，
+    // 数学/专业卷会被滤成 0 题、英语卷仅剩阅读（线上 P0 反馈）。练习/每日/错题等非考试会话仍照常受筛选。
+    if (!opts.exam && state.filters && Array.isArray(state.filters.type) && state.filters.type.length) {
       pool = pool.filter((q) => state.filters.type.includes(q.typeLabel));
     }
     if (opts.dueOnly) {
@@ -4568,7 +4571,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.4"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.5"}</div>
       </div>
     `;
   }
@@ -6599,7 +6602,13 @@ function formulaFilter() {
           });
         });
       }
-      if (!items.length) { toastLite("题量不足"); return; }
+      // 组卷为空：绝不进入空考试会话（否则做题页显示「没有可练习的题目」，用户误以为卷没题）。
+      // 常见原因：科目题库尚未加载完成 / 题库数据异常；给出可操作提示并停留在考前页，允许重试。
+      if (!items.length) {
+        console.error("[gxzsb] 模考组卷为空", { planId: planId, subjects: neededSubjects, loaded: neededSubjects.map((s) => !window.isSubjectBankLoaded || window.isSubjectBankLoaded(s)) });
+        toastLite("试卷题目加载失败，请确认题库已加载后重试（可下拉刷新页面）", 4200);
+        return;
+      }
       startSession({
         ids: items.map((x) => x.id),
         title: plan.title,
