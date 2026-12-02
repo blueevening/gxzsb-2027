@@ -3794,9 +3794,371 @@ function ensureExplain(q) {
   }
 
 
+  /* ================= 公式↔题库关联（只读外层：仅读 Q，复用 startSession；不改题库加载/会话/判分内部） ================= */
+  // 别名规则：公式手册主题名 → 题库考点/标签关键词（同科目限定，高置信优先；宁可少关联，不硬塞）
+  const FORMULA_LINK_RULES = {
+    "高等数学": {
+      "重要极限（sin 型）": { stem: ["sin"], bucket: ["重要极限", "极限计算", "极限与连续"] },
+      "重要极限（e 型）": { stem: ["1+1", "e^", "e="], bucket: ["重要极限", "极限计算", "极限与连续"] },
+      "常用等价无穷小": { kp: ["无穷小", "极限计算", "极限与连续"] },
+      "导数基本公式": { kp: ["导数公式", "求导公式", "导数与微分"] },
+      "乘积与商法则": { kp: ["导数与微分", "求导公式", "复合函数求导", "导数公式"] },
+      "链式法则（复合求导）": { kp: ["复合函数求导", "导数与微分", "求导公式"] },
+      "不定积分基本公式": { kp: ["不定积分", "不定积分公式", "原函数"] },
+      "牛顿—莱布尼茨公式": { kp: ["定积分", "定积分计算", "定积分性质"] },
+      "凑微分（第一换元）": { kp: ["换元积分", "不定积分"] },
+      "分部积分": { kp: ["分部积分", "不定积分"] },
+      "变上限积分求导": { kp: ["定积分", "导数与微分"] },
+      "定积分求面积": { kp: ["定积分应用", "定积分及其应用", "定积分"] },
+      "旋转体体积（绕 x 轴）": { kp: ["定积分应用", "定积分及其应用", "定积分"], stem: ["旋转", "体积", "绕"] },
+      "点火公式（Wallis公式）": { kp: ["定积分", "定积分计算"], stem: ["wallis", "点火", "sin^n", "cos^n"] },
+      "求极值与闭区间最值": { kp: ["极值", "最值", "导数应用"] },
+      "隐函数求导": { kp: ["导数与微分", "导数定义"], stem: ["隐函数"] },
+      "对数求导法": { kp: ["导数与微分"], stem: ["对数求导"] },
+      "夹逼准则与单调有界准则": { kp: ["极限计算", "极限与连续"], stem: ["夹逼", "单调", "有界"] },
+      "定积分的奇偶性（对称区间）": { kp: ["定积分性质", "定积分"], stem: ["奇偶", "对称区间"] },
+      "洛必达法则": { kp: ["洛必达", "极限计算", "极限与连续"] },
+      "常用泰勒（麦克劳林）公式": { kp: ["极限与连续", "导数与微分"], stem: ["泰勒", "麦克劳林", "taylor"] },
+      "微分中值定理": { kp: ["导数应用"], stem: ["中值定理", "罗尔", "拉格朗日", "柯西"] },
+      "广义积分（无穷限）": { kp: ["定积分"], stem: ["广义积分", "无穷限", "反常积分"] },
+      "二阶常系数齐次微分方程": { kp: ["二阶齐次", "微分方程", "常微分方程"] },
+      "连续与间断点": { kp: ["极限与连续"], stem: ["间断", "连续"] },
+      "凹凸区间与拐点": { kp: ["导数应用"], stem: ["凹凸", "拐点"] },
+      "一阶线性微分方程": { kp: ["一阶线性", "微分方程", "常微分方程"] },
+      "无穷小的比较": { kp: ["无穷小", "极限与连续"] },
+      "有理函数积分（拆分）": { kp: ["不定积分"], stem: ["有理函数", "部分分式", "拆分"] },
+      "函数三要素与四大性质": { kp: ["函数定义域", "函数概念", "函数性质", "函数奇偶性"] },
+      "反函数与复合分解": { kp: ["函数概念", "复合函数求导"], stem: ["反函数"] },
+      "参数方程求导": { kp: ["导数与微分"], stem: ["参数方程"] },
+      "高阶导数": { kp: ["导数与微分", "导数公式"] },
+      "微分与一阶形式不变性": { kp: ["微分", "导数与微分"] },
+      "闭区间连续函数性质": { kp: ["极限与连续"], stem: ["零点", "介值", "最值定理", "闭区间"] },
+      "函数作图主要步骤": { kp: ["导数应用"], stem: ["作图", "渐近线", "单调区间"] },
+      "可分离变量微分方程": { kp: ["可分离变量", "微分方程", "常微分方程"] },
+      "降阶法": { kp: ["微分方程", "常微分方程"], stem: ["降阶"] },
+      "二阶线性方程解的结构": { kp: ["二阶齐次", "微分方程", "常微分方程"] },
+      "二阶常系数非齐次（了解）": { kp: ["微分方程", "常微分方程"] },
+      "曲线的渐近线": { kp: ["导数应用", "极限与连续"], stem: ["渐近线"] },
+      "常用根式积分公式": { kp: ["不定积分", "换元积分"], stem: ["根式", "sqrt"] },
+      "降幂公式与半角": { stem: ["sin²", "cos²", "sin^2", "cos^2", "降幂", "半角"] }
+    },
+    "英语": {
+      "一般现在时": { stem: ["usually", "often", "always", "everyday", "sometimes", "never", "seldom", "generally", "客观真理"], bucket: ["时态与语态", "时态"] },
+      "一般过去时": { stem: ["yesterday", "lastweek", "ago", "justnow", "in2020", "in2021", "usedto"], bucket: ["时态与语态", "时态"] },
+      "现在完成时": { kp: ["现在完成时"], stem: ["for", "since", "already", "yet", "ever", "never", "sofar", "recently", "uptillnow"], bucket: ["时态与语态", "时态"] },
+      "过去完成时": { stem: ["bythetime", "before", "had", "bylast", "bytheendoflast"], bucket: ["时态与语态", "时态"] },
+      "将来时（will / be going to）": { stem: ["tomorrow", "nextweek", "nextmonth", "nextyear", "soon", "will", "goingto", "inthefuture"], bucket: ["时态与语态", "时态"] },
+      "过去将来时": { stem: ["would", "wasgoingto", "weregoingto"], bucket: ["时态与语态", "时态"] },
+      "现在进行时与过去进行时": { stem: ["now", "look", "listen", "moment", "thistimeyesterday", "wasdoing", "weredoing"], bucket: ["时态与语态", "时态"] },
+      "现在完成进行时（常考精简）": { stem: ["beendoing", "havebeen", "hasbeen"], bucket: ["时态与语态", "时态"] },
+      "被动语态": { kp: ["被动语态", "语态"], bucket: ["时态与语态"] },
+      "定语从句": { kp: ["定语从句"], tag: ["从句"] },
+      "名词性从句（主语/宾语/表语从句）": { bucket: ["从句"], tag: ["从句"] },
+      "状语从句（时间/条件/让步）": { kp: ["状语从句"], bucket: ["从句"], tag: ["从句"] },
+      "不定式 to do": { kp: ["非谓语", "非谓语动词"], tag: ["非谓语"] },
+      "动名词 doing": { kp: ["非谓语", "非谓语动词"], tag: ["非谓语"] },
+      "被动非谓语（to be done / being done/done）": { kp: ["非谓语", "非谓语动词"], tag: ["非谓语"], stem: ["beingdone", "tobedone", "done"] },
+      "虚拟语气（if 条件句）": { stem: ["wouldhave", "couldhave", "shouldhave", "hadi", "werei", "ifihad"], bucket: ["英语语法精编"] },
+      "虚拟语气（名词性从句 / 固定句型）": { stem: ["suggest", "demand", "insist", "order", "require", "should"], bucket: ["英语语法精编"] },
+      "主谓一致": { kp: ["主谓一致"] },
+      "比较级与最高级": { kp: ["形容词比较级", "最高级"] },
+      "倒装句（语法拓展）": { stem: ["never", "hardly", "notonly", "onlythen", "so"], bucket: ["英语语法精编"] },
+      "强调句（语法拓展）": { stem: ["it is", "it was", "thatwho"], bucket: ["英语语法精编"] },
+      "it 的用法": { stem: ["it is", "it was", "it takes", "it seems"], bucket: ["英语语法精编"] },
+      "省略与替代": { bucket: ["英语语法精编"] },
+      "反意疑问句（语法拓展）": { stem: ["isntit", "doesntit", "dontyou", "willyou", "shallwe", "arentyou"] },
+      "冠词 a/an/the/零冠词": { kp: ["冠词"] },
+      "代词与物主代词": { kp: ["代词"] },
+      "固定搭配（高频介词/动词）": { kp: ["固定搭配", "动词短语", "介词", "词汇与搭配", "词汇辨析"] },
+      "英译汉技巧": { kp: ["英译汉"] },
+      "汉译英技巧": { kp: ["汉译英"] },
+      "写作模板句（图表/观点/书信）": { kp: ["应用文写作", "翻译与写作"] },
+      "情态动词": { kp: ["情态动词"] },
+      "非谓语作状语（目的/结果/伴随）": { kp: ["非谓语", "非谓语动词"], tag: ["非谓语"] },
+      "句子结构（五大基本句型）": { bucket: ["英语语法精编"] }
+    },
+    "电工电子技术基础": {
+      "欧姆定律": { kp: ["欧姆定律"] },
+      "电功率": { kp: ["电功率", "功率", "有功功率"] },
+      "基尔霍夫电流定律（KCL）": { kp: ["基尔霍夫电流定律"], stem: ["KCL", "节点电流"] },
+      "基尔霍夫电压定律（KVL）": { kp: ["基尔霍夫电压定律"], stem: ["KVL", "回路电压"] },
+      "串联电阻与分压": { kp: ["串联电阻"], stem: ["串联", "分压"] },
+      "并联电阻与分流": { kp: ["并联电阻", "电阻并联"], stem: ["并联", "分流"] },
+      "全电路欧姆定律": { kp: ["欧姆定律", "直流电路分析", "电路基本概念"], stem: ["全电路", "电动势", "内阻"] },
+      "叠加定理": { kp: ["电路定理", "直流电路分析"], stem: ["叠加"] },
+      "戴维南定理": { kp: ["戴维南定理", "电路定理"] },
+      "诺顿定理": { kp: ["电路定理", "戴维南定理"], stem: ["诺顿", "norton"] },
+      "最大功率传输": { kp: ["电路定理", "功率"], stem: ["最大功率", "负载"] },
+      "RC 暂态（电容充放电）": { kp: ["瞬态电路/换路定律", "三要素", "电容特性"], stem: ["RC", "充放电", "电容"] },
+      "RL 暂态（电感通断）": { kp: ["瞬态电路/换路定律", "三要素"], stem: ["RL", "电感", "通断"] },
+      "正弦交流三要素": { kp: ["周期频率", "有效值", "相位关系"], stem: ["正弦", "三要素", "幅值", "角频率"] },
+      "阻抗与相量": { kp: ["感抗容抗", "相位关系", "有效值"], stem: ["阻抗", "相量", "复数"] },
+      "有功 / 无功 / 视在功率与功率因数": { kp: ["有功功率", "功率因数", "功率", "有效值"], stem: ["无功", "视在", "功率因数"] },
+      "二极管单向导电": { kp: ["二极管", "二极管导通压降", "二极管偏置"], stem: ["单向导电", "正向导通"] },
+      "三极管放大与开关": { kp: ["三极管"], stem: ["三极管", "放大", "饱和", "截止"] },
+      "电容与电感基本特性": { kp: ["电容特性", "感抗容抗"] },
+      "运算放大器（反相放大）": { kp: ["运算放大器", "电压跟随器"], stem: ["反相", "运放"] },
+      "运算放大器（同相放大）": { kp: ["运算放大器", "电压跟随器"], stem: ["同相"] },
+      "电压比较器": { kp: ["电压比较器", "运算放大器"] },
+      "逻辑代数基本公式": { kp: ["逻辑代数", "逻辑代数化简"] },
+      "组合逻辑分析与设计": { kp: ["逻辑门", "组合逻辑", "数字电路"], stem: ["组合逻辑", "真值表"] },
+      "触发器（基本 RS / JK / D）": { kp: ["数字电路", "逻辑门"], stem: ["触发器", "RS", "JK", "D触发器"] },
+      "万用表测电阻/电压/电流": { kp: ["电路基本概念", "电压", "电流方向"], stem: ["万用表"] },
+      "理想电压源与电流源": { kp: ["电路基本概念"], stem: ["理想电压源", "理想电流源", "恒压源", "恒流源"] },
+      "容抗与感抗": { kp: ["感抗容抗"] },
+      "二极管测量": { kp: ["二极管", "二极管导通压降"], stem: ["测量", "万用表"] },
+      "二极管简单应用电路": { kp: ["二极管", "半波整流", "发光二极管", "光电二极管"] },
+      "线性直流稳压电源": { kp: ["半波整流", "二极管", "稳压"], stem: ["稳压", "整流", "滤波"] },
+      "三极管测量与管脚判断": { kp: ["三极管"], stem: ["管脚", "测量", "判断"] },
+      "共射放大电路分析": { kp: ["三极管"], stem: ["共射", "放大电路"] },
+      "共集放大电路分析": { kp: ["三极管", "电压跟随器"], stem: ["共集", "射极输出"] },
+      "运放加法器/减法器/差动放大": { kp: ["运算放大器", "电压跟随器", "电压比较器"], stem: ["加法", "减法", "差动", "差分"] },
+      "门电路基础": { kp: ["逻辑门", "数字电路"] },
+      "简单时序逻辑分析（除触发器外）": { kp: ["数字电路", "逻辑门"], stem: ["时序", "计数器", "寄存器"] },
+      "换路定律": { kp: ["瞬态电路/换路定律", "三要素"], stem: ["换路"] }
+    },
+    "C语言程序设计": {
+      "数据类型与运算": { kp: ["数据类型", "常量"], bucket: ["运算符"] },
+      "自增自减": { stem: ["++", "--", "自增", "自减"], bucket: ["运算符"] },
+      "逻辑运算与短路": { kp: ["逻辑运算符"], stem: ["&&", "||", "短路"], bucket: ["运算符"] },
+      "if / else 配对": { kp: ["if语句", "分支结构"], stem: ["if", "else"] },
+      "switch 语句": { kp: ["分支结构", "if语句"], stem: ["switch", "case", "break"] },
+      "三种循环": { kp: ["循环与算法", "循环", "for循环", "while循环", "do-while", "嵌套循环"] },
+      "常见算法模板：累加 / 最值": { kp: ["常用算法", "循环与算法"], stem: ["累加", "最值", "最大值", "最小值"] },
+      "数组与下标": { kp: ["数组", "一维数组"], stem: ["下标", "数组"] },
+      "字符串与字符数组": { kp: ["字符串", "数组"], stem: ["字符串", "字符数组", "strlen", "strcpy"] },
+      "函数传参（值传递）": { kp: ["函数"], stem: ["传参", "值传递", "形参", "实参"] },
+      "指针基础": { kp: ["指针", "指针与数组"], stem: ["指针", "地址", "取地址"] },
+      "结构体": { kp: ["结构体"] },
+      "递归": { kp: ["函数", "常用算法"], stem: ["递归"] },
+      "排序与查找模板": { kp: ["常用算法", "数组"], stem: ["排序", "冒泡", "选择", "查找", "二分"] },
+      "交换 / 逆序模板": { kp: ["常用算法", "数组"], stem: ["交换", "逆序", "反转"] },
+      "文件读写": { kp: ["文件", "文件操作", "文件指针"] },
+      "预处理与宏": { kp: ["预处理"], stem: ["#define", "宏", "预处理"] },
+      "变量作用域与存储类别": { kp: ["函数", "数据类型"], stem: ["作用域", "局部变量", "全局变量", "static", "extern"] },
+      "动态内存（超纲·选学）": { kp: ["指针", "数据类型"], stem: ["malloc", "free", "动态内存"] },
+      "类型转换": { kp: ["数据类型", "运算符"], stem: ["强制转换", "类型转换"] },
+      "位运算（超纲·选学）": { kp: ["位运算与表达式"], stem: ["位运算", "按位与", "按位或", "异或", "左移", "右移"], bucket: ["运算符"] },
+      "多维数组": { kp: ["二维数组", "数组"] },
+      "运算符优先级与结合性": { kp: ["运算符优先级"], stem: ["优先级", "结合性"], bucket: ["运算符"] },
+      "常见输入输出格式": { kp: ["输入输出"], stem: ["printf", "scanf", "格式符", "%d", "%f"] },
+      "程序结构与编译链接": { kp: ["C程序结构", "编译运行", "main函数"] },
+      "条件运算符 ?:": { kp: ["分支结构"], stem: ["?:", "条件运算符", "三目"], bucket: ["运算符"] },
+      "数组作为函数参数": { kp: ["数组", "函数", "指针与数组"] },
+      "指针引用数组": { kp: ["指针", "指针与数组", "数组"] },
+      "指针引用字符串": { kp: ["指针", "字符串", "指针与数组"] },
+      "函数指针": { kp: ["指针", "函数"], stem: ["函数指针"] },
+      "结构体数组": { kp: ["结构体", "数组"] },
+      "共用体 union": { kp: ["共用体", "结构体"], stem: ["union", "共用体"] },
+      "枚举 enum": { kp: ["数据类型", "常量"], stem: ["enum", "枚举"] },
+      "函数声明与函数原型": { kp: ["函数"], stem: ["函数声明", "原型"] },
+      "循环嵌套与 break/continue": { kp: ["嵌套循环", "循环", "break"], stem: ["break", "continue", "嵌套"] },
+      "文件顺序读写": { kp: ["文件", "文件操作", "文件指针"], stem: ["fread", "fwrite", "fgets", "fputs"] },
+      "文件随机读写 fseek/ftell": { kp: ["文件", "文件操作", "文件指针"], stem: ["fseek", "ftell", "rewind"] }
+    },
+    "计算机网络基础": {
+      "网络体系结构": { kp: ["网络体系结构", "OSI模型", "OSI", "OSI参考模型", "TCP/IP模型", "分层"] },
+      "IP 地址分类": { kp: ["IP地址分类", "IP地址"], stem: ["A类", "B类", "C类", "127001"] },
+      "网络号 / 广播号 / 主机数": { kp: ["IP与子网", "子网掩码", "子网划分"], stem: ["网络号", "广播地址", "主机数", "子网掩码"], bucket: ["IP地址"] },
+      "子网划分": { kp: ["子网划分", "IP与子网", "子网掩码"], stem: ["子网", "CIDR", "前缀"] },
+      "端口号": { kp: ["端口", "应用层服务"], stem: ["端口号", "80", "443", "21", "22"] },
+      "TCP 与 UDP": { kp: ["TCP", "UDP", "UDP特点", "传输层"] },
+      "三次握手 / 四次挥手": { kp: ["TCP三次握手", "TCP", "传输层"], stem: ["三次握手", "四次挥手", "SYN", "ACK", "FIN"] },
+      "ARP 协议": { kp: ["ARP"], stem: ["ARP", "MAC地址解析"] },
+      "DNS 协议": { kp: ["DNS"], stem: ["DNS", "域名解析"] },
+      "DHCP 协议": { kp: ["DHCP"], stem: ["DHCP", "自动分配", "租约"] },
+      "交换机与路由器": { kp: ["网络层", "数据链路层", "VLAN"], stem: ["交换机", "路由器", "转发"] },
+      "私网 IP 地址": { kp: ["私有地址", "IP地址分类", "IP与子网"], stem: ["192168", "17216", "私有地址", "私网"] },
+      "以太网帧": { kp: ["以太网", "数据链路层", "MAC地址"], stem: ["以太网帧", "帧格式", "MAC"] },
+      "路由最长前缀匹配": { kp: ["路由", "网络层"], stem: ["最长前缀", "最长匹配"] },
+      "拥塞控制": { kp: ["TCP", "传输层"], stem: ["拥塞", "慢启动", "拥塞避免", "滑动窗口"] },
+      "IPv6 基础": { kp: ["IP地址", "网络层"], stem: ["IPv6", "128位", "冒分十六进制"] },
+      "CIDR 与路由聚合": { kp: ["IP与子网", "子网划分", "路由"], stem: ["CIDR", "路由聚合", "超网", "前缀长度"] },
+      "ICMP 与 ping/traceroute": { kp: ["ICMP", "网络层"], stem: ["ICMP", "ping", "traceroute", "tracert"] },
+      "流量控制与滑动窗口": { kp: ["传输层", "TCP"], stem: ["流量控制", "滑动窗口", "窗口"] },
+      "HTTP / HTTPS": { kp: ["WWW", "应用层服务", "应用层"], stem: ["HTTP", "HTTPS", "状态码", "请求"] },
+      "FTP / SMTP / POP3/IMAP": { kp: ["应用层服务", "应用层"], stem: ["FTP", "SMTP", "POP3", "IMAP", "邮件"] },
+      "传输层 PDU 与封装": { kp: ["传输层", "封装", "TCP", "UDP"], stem: ["PDU", "报文段", "封装"] },
+      "应用层常见协议场景": { kp: ["应用层服务", "应用层", "端口"] },
+      "VLAN 与 NAT 概念": { kp: ["VLAN", "网络层"], stem: ["VLAN", "NAT", "地址转换"] },
+      "子网划分综合例题": { kp: ["子网划分", "IP与子网", "子网掩码"], stem: ["子网", "网络号", "广播"] },
+      "物理层基本概念": { kp: ["物理层"] },
+      "电路交换与存储转发包交换": { kp: ["网络分类", "物理层"], stem: ["电路交换", "分组交换", "存储转发", "包交换"] },
+      "传输介质类型": { kp: ["传输介质", "物理层"], stem: ["双绞线", "光纤", "同轴", "无线"] },
+      "数据编码基本方法": { kp: ["物理层", "传输介质"], stem: ["编码", "曼彻斯特", "NRZ", "调制"] },
+      "多路复用": { kp: ["物理层", "传输介质"], stem: ["多路复用", "频分", "时分", "波分"] },
+      "数据链路层差错控制": { kp: ["数据链路层", "数据链路"], stem: ["差错控制", "CRC", "校验", "重传"] },
+      "数据链路层功能与服务": { kp: ["数据链路层", "数据链路"] },
+      "CSMA/CD 工作原理": { kp: ["以太网", "数据链路层"], stem: ["CSMA/CD", "冲突检测", "载波监听"] },
+      "RIP 与 OSPF 路由协议": { kp: ["路由", "网络层"], stem: ["RIP", "OSPF", "跳数", "链路状态"] },
+      "二层交换机基本配置（了解）": { kp: ["VLAN", "数据链路层", "以太网"], stem: ["交换机", "VLAN", "配置"] }
+    }
+  };
+
+  let _formulaLinkCache = null;
+  function formulaNorm(s) {
+    return String(s == null ? "" : s).toLowerCase()
+      .replace(/[（）()\s\/、，,。.;；:：·\-—_"'“”‘’\[\]{}<>]/g, "");
+  }
+  function formulaLinkKey(subj, name) { return subj + "::" + name; }
+  function computeFormulaLinks() {
+    // 数据版本校验：题库/公式手册在启动期可能异步就绪，空结果不得固化缓存
+    const qLen = Q ? Q.length : 0;
+    let fCount = 0;
+    try {
+      const FB0 = (window.STUDY_DATA && window.STUDY_DATA.FORMULA_BOOK) || {};
+      Object.keys(FB0).forEach(function (s) { (FB0[s] || []).forEach(function (g) { fCount += (g.items || []).length; }); });
+    } catch (e) {}
+    if (_formulaLinkCache && _formulaLinkCache._qLen === qLen && _formulaLinkCache._fCount === fCount) return _formulaLinkCache;
+    if (qLen === 0 || fCount === 0) return new Map();
+    const cache = new Map();
+    cache._qLen = qLen;
+    cache._fCount = fCount;
+    const RULES = FORMULA_LINK_RULES || {};
+    Object.keys(RULES).forEach(function (subj) {
+      const qs = Q.filter(function (q) { return q.subject === subj; });
+      // 预归一化题干/考点/标签，避免逐公式重复计算（只读，不写回 Q）
+      const qn = new Map();
+      qs.forEach(function (q) {
+        qn.set(q.id, {
+          kp: formulaNorm(q.knowledgePoint),
+          tags: formulaNorm((q.tags || []).join(" ")),
+          stem: formulaNorm(q.stem)
+        });
+      });
+      const ruleMap = new Map();
+      Object.keys(RULES[subj]).forEach(function (n) { ruleMap.set(formulaNorm(n), RULES[subj][n]); });
+      const book = ((window.STUDY_DATA && window.STUDY_DATA.FORMULA_BOOK) || {})[subj] || [];
+      book.forEach(function (g) {
+        (g.items || []).forEach(function (it) {
+          const name = it.name || "";
+          const nn = formulaNorm(name);
+          const scored = new Map();
+          const add = function (id, score) { if (id) scored.set(id, Math.max(scored.get(id) || 0, score)); };
+          const rule = ruleMap.get(nn);
+          qs.forEach(function (q) {
+            const n = qn.get(q.id);
+            if (!n) return;
+            if (rule) {
+              // 专属考点（92）
+              (rule.kp || []).forEach(function (k) {
+                const nk = formulaNorm(k);
+                if (nk && (n.kp === nk || n.kp.indexOf(nk) >= 0 || n.tags.indexOf(nk) >= 0)) add(q.id, 92);
+              });
+              // 标签（82）
+              (rule.tag || []).forEach(function (t) {
+                const nt = formulaNorm(t);
+                if (nt && n.tags.indexOf(nt) >= 0) add(q.id, 82);
+              });
+              // 题干强标志词（86，排他性信号：时态标志/公式特征/专业术语）
+              (rule.stem || []).forEach(function (s) {
+                const ns = formulaNorm(s);
+                if (ns && ns.length >= 2 && n.stem.indexOf(ns) >= 0) add(q.id, 86);
+              });
+              // 共享大桶考点（48，仅作补充，避免与专属同分造成跨公式重复）
+              (rule.bucket || []).forEach(function (k) {
+                const nk = formulaNorm(k);
+                if (nk && (n.kp === nk || n.kp.indexOf(nk) >= 0)) add(q.id, 48);
+              });
+            }
+            // L1 自动匹配：公式名 ↔ 考点(70/66)/标签(60)，降权并收紧子串方向，避免短泛词误配（如“三角函数”误含“函数”）
+            if (nn.length >= 3) {
+              if (n.kp && n.kp.length >= 2) {
+                if (n.kp === nn) add(q.id, 70);
+                else if (n.kp.indexOf(nn) >= 0) add(q.id, 70);
+                else if (nn.indexOf(n.kp) >= 0 && n.kp.length >= 3) add(q.id, 66);
+              }
+              const rawTags = q.tags || [];
+              for (let i = 0; i < rawTags.length; i++) {
+                const t = formulaNorm(rawTags[i]);
+                if (t.length >= 3 && (t === nn || t.indexOf(nn) >= 0 || nn.indexOf(t) >= 0)) { add(q.id, 60); break; }
+              }
+            }
+          });
+          const ids = Array.from(scored.entries())
+            .sort(function (a, b) { return b[1] - a[1]; })
+            .map(function (e) { return e[0]; })
+            .slice(0, 20);
+          if (ids.length) cache.set(formulaLinkKey(subj, name), { ids: ids, count: ids.length });
+        });
+      });
+    });
+    _formulaLinkCache = cache;
+    return cache;
+  }
+  function getFormulaLink(subj, name) {
+    return computeFormulaLinks().get(formulaLinkKey(subj, name)) || null;
+  }
+  function formulaQPlain(q) {
+    let t = String(q.stem || "")
+      .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&[a-zA-Z#0-9]+;/g, " ")
+      .replace(/\s+/g, " ").trim();
+    return t.length > 60 ? t.slice(0, 60) + "…" : t;
+  }
+  // 公式卡片关联条 + 前 3 题预览（只读展示，点击单题走 startSession）
+  function formulaLinkBlock(subj, it) {
+    const link = getFormulaLink(subj, it.name);
+    const n = link ? link.count : 0;
+    let head;
+    if (n > 0) {
+      head = '<button class="f-link-badge is-on" data-act="formula-toggle" type="button" aria-expanded="false">' +
+        '关联练习题 <b>' + n + '</b> 道<span class="f-link-arrow">▾</span></button>';
+    } else {
+      head = '<span class="f-link-badge is-off" title="该公式暂无精准关联题，可点下方「练相关题」按科目练习">暂无精准关联 · 可按科目练</span>';
+    }
+    let preview = "";
+    if (n > 0) {
+      const qs = link.ids.slice(0, 3).map(qById).filter(Boolean);
+      preview = '<div class="f-link-preview hidden">' + qs.map(function (q) {
+        return '<button class="f-q-mini" data-act="formula-q" data-id="' + attr(q.id) + '" type="button">' +
+          '<span class="f-q-type">' + esc(q.typeLabel || q.type || "题") + '</span>' +
+          '<span class="f-q-txt">' + esc(formulaQPlain(q)) + '</span></button>';
+      }).join("") +
+        '<div class="f-link-more">点击题目可直接跳转练习 · 共 ' + n + ' 道</div></div>';
+    }
+    return '<div class="f-link-row" data-has-link="' + (n > 0 ? "1" : "0") + '">' + head + '</div>' + preview;
+  }
+  function applyFormulaOnlyFilter() {
+    const only = !!state.formulaOnly;
+    document.querySelectorAll("#fList .f-link-row").forEach(function (row) {
+      const card = row.closest(".f-item");
+      if (!card) return;
+      const has = row.getAttribute("data-has-link") === "1";
+      card.style.display = (!only || has) ? "" : "none";
+    });
+    const btn = document.querySelector(".f-only-chip");
+    if (btn) btn.classList.toggle("is-active", only);
+  }
+  // 「练相关题」：优先精准关联 ids 组卷；无则运行时多级兜底；最终按科目组卷，绝不跳空页
+  function runFormulaPractice(subj, name) {
+    const link = getFormulaLink(subj, name);
+    let ids = (link && link.ids ? link.ids : []).slice(0, 20);
+    if (ids.length) { startSession({ ids: ids, title: "公式专练 · " + name }); return; }
+    const pool = Q.filter(function (q) { return q.subject === subj; });
+    let p = pool.filter(function (q) { return q.knowledgePoint === name; });
+    if (!p.length) {
+      const nn = formulaNorm(name);
+      p = pool.filter(function (q) { const k = formulaNorm(q.knowledgePoint); return k && (k === nn || k.indexOf(nn) >= 0 || nn.indexOf(k) >= 0); });
+    }
+    if (!p.length) p = pool.filter(function (q) { return String(q.stem || "").indexOf(name) >= 0; });
+    if (p.length) {
+      startSession({ ids: shuffle(p).slice(0, 20).map(function (q) { return q.id; }), title: "公式专练 · " + name });
+      return;
+    }
+    const subjPool = Q.filter(function (q) { return q.subject === subj; });
+    if (subjPool.length) {
+      toastLite("该公式暂无精准关联题，已为你组「" + subj + "」练习");
+      startSession({ ids: shuffle(subjPool).slice(0, 10).map(function (q) { return q.id; }), title: "公式速查 · " + subj });
+    } else {
+      toastLite("暂无练习题");
+    }
+  }
+
     // 公式列表渲染：切分组时只更新 #fList，不重建整个页面（导航条不闪）
   function buildFListHTML(cur) {
-    const book = window.STUDY_DATA.FORMULA_BOOK || {};
+    const book = (window.STUDY_DATA && window.STUDY_DATA.FORMULA_BOOK) || {};
     const groups = book[cur] || [];
     const sc = subjOf(cur);
     const isEnLang = cur === "英语";
@@ -3840,8 +4202,9 @@ function ensureExplain(q) {
                   ${it.answer ? `<div class="f-row"><span class="f-tag ok">答案</span><div class="f-txt"><b>${ft(it.answer)}</b></div></div>` : ""}`}
                 ${it.tip ? `<div class="f-row"><span class="f-tag tip">应试口诀</span><div class="f-txt">${ft(it.tip)}</div></div>` : ""}
                 <div class="f-row"><span class="f-tag bad">易错</span><div class="f-txt">${ft(it.wrong)}</div></div>
+                ${formulaLinkBlock(cur, it)}
                 <div class="f-actions">
-                  <button class="btn btn-ghost btn-sm" data-act="prac-point" data-p="${attr(it.name)}" type="button">练相关题</button>
+                  <button class="btn btn-primary btn-sm" data-act="formula-practice" data-subj="${attr(cur)}" data-name="${attr(it.name)}" type="button">练相关题</button>
                   <button class="btn btn-ghost btn-sm" data-act="copy" data-t="${attr(it.formula)}" type="button">复制公式</button>
                 </div>
               </div>`
@@ -3921,7 +4284,7 @@ function ensureExplain(q) {
 
   function viewFormula() {
     setTitle("公式速查", true);
-    const book = window.STUDY_DATA.FORMULA_BOOK || {};
+    const book = (window.STUDY_DATA && window.STUDY_DATA.FORMULA_BOOK) || {};
     const PUB = ["高等数学", "英语"];
     const MAJ = ["电工电子技术基础", "C语言程序设计", "计算机网络基础"];
     const g = state.formulaGroup === "major" ? "major" : "public";
@@ -3975,6 +4338,10 @@ function ensureExplain(q) {
               `<button class="chip fnav-chip ${gi === selGi ? "is-active" : ""}" data-act="fnav" data-gi="${gi}" type="button">${esc(grp.key)} <span class="muted">${grp.items.length}</span></button>`
           )
           .join("")}
+      </div>
+
+      <div class="f-only-row">
+        <button class="chip f-only-chip ${state.formulaOnly ? "is-active" : ""}" data-act="formula-only" type="button">只看有精准关联题的公式</button>
       </div>
 
       <div id="fList">
@@ -4640,7 +5007,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.1"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.2"}</div>
       </div>
     `;
   }
@@ -4695,16 +5062,21 @@ function formulaFilter() {
     if (!el) return;
     el.oninput = function () {
       var v = (el.value || "").toLowerCase();
+      var only = !!state.formulaOnly;
       var items = document.querySelectorAll(".f-item");
       var n = 0;
       items.forEach(function (it) {
-        var ok = !v || it.textContent.toLowerCase().indexOf(v) >= 0;
+        var okText = !v || it.textContent.toLowerCase().indexOf(v) >= 0;
+        var row = it.querySelector(".f-link-row");
+        var hasLink = row && row.getAttribute("data-has-link") === "1";
+        var ok = okText && (!only || hasLink);
         it.style.display = ok ? "" : "none";
         if (ok) n++;
       });
       var em = document.getElementById("fEmpty");
       if (em) em.classList.toggle("hidden", n > 0);
     };
+    applyFormulaOnlyFilter();
   }
 
 
@@ -7161,6 +7533,23 @@ function formulaFilter() {
       render();
     } else if (act === "prac-point") {
       startSession({ point: t.getAttribute("data-p"), limit: 10, title: "考点专练" });
+    } else if (act === "formula-practice") {
+      runFormulaPractice(t.getAttribute("data-subj") || "", t.getAttribute("data-name") || "");
+    } else if (act === "formula-toggle") {
+      const card = t.closest(".f-card");
+      const pv = card ? card.querySelector(".f-link-preview") : null;
+      if (pv) {
+        const hidden = pv.classList.toggle("hidden");
+        const arrow = t.querySelector(".f-link-arrow");
+        if (arrow) arrow.textContent = hidden ? "▾" : "▴";
+        t.setAttribute("aria-expanded", hidden ? "false" : "true");
+      }
+    } else if (act === "formula-q") {
+      const fid = t.getAttribute("data-id");
+      if (fid) startSession({ ids: [fid], title: "公式关联题" });
+    } else if (act === "formula-only") {
+      state.formulaOnly = !state.formulaOnly;
+      applyFormulaOnlyFilter();
     } else if (act === "weak-practice") {
       startSession({ point: t.getAttribute("data-p"), limit: 10, title: "薄弱点专练" });
     } else if (act === "fgroup") {
@@ -7180,6 +7569,7 @@ function formulaFilter() {
       });
       var fl = document.getElementById("fList");
       if (fl) fl.innerHTML = buildFListHTML(state.formulaTab);
+      applyFormulaOnlyFilter();
       var fq = document.getElementById("fq");
       if (fq && fq.value) fq.dispatchEvent(new Event("input"));
       window.scrollTo({ top: 0, behavior: "auto" });
@@ -7586,5 +7976,5 @@ function formulaFilter() {
   }, 3000);
 
   // 调试钩子：暴露关键变量用于测试
-  window.__debug = { state, Q, render, viewPractice, startSession, buildQ };
+  window.__debug = { state, Q, render, viewPractice, startSession, buildQ, formulaLinks: computeFormulaLinks, getFormulaLink };
 })();

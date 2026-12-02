@@ -1,0 +1,2 @@
+# 导出脚本的可再生产物（JSON/HTML/PDF），由 export.sh 生成，不入库
+dist/
