@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# V5.3.2 公式速查 ↔ 题库关联 冒烟：
+# V5.3.3 公式速查 ↔ 题库关联 冒烟（V5.3.2 精准关联 + V5.3.3 分批精练/真实总数）：
 # 桌面1280 + 移动390 + 深色；断言公式卡片/关联徽章/引擎缓存、展开预览、单题跳转、
 # 精准组卷、无关联兜底不跳空页、只看有题、五科切换、无横向溢出、无 pageerror；截图供目检。
 import asyncio, os, sys, time
@@ -84,6 +84,86 @@ async def main():
         check(p5["route"] == "practice" and p5["n"] > 0 and "公式专练" in p5["title"], f"精准组卷跳转 {p5}")
         await pg.screenshot(path=os.path.join(SHOT, "formula-desktop-practice.png"))
 
+        # ---- V5.3.3 分批精练：真实总数 / 首批次批零重复 / 小公式不分批 ----
+        await open_formula(pg)  # 上一步精准组卷停在做题页，先回公式页再找批次按钮
+        async def find_formula_btn(min_t, max_t=None):
+            return await pg.evaluate("""(args)=>{
+              const c=window.__debug.formulaLinks();
+              for(const b of document.querySelectorAll('button[data-act=formula-practice]')){
+                const v=c.get(b.getAttribute('data-subj')+'::'+b.getAttribute('data-name'));
+                if(!v) continue;
+                if(v.count>=args[0] && (args[1]==null || v.count<=args[1])){
+                  const card=b.closest('.f-card');
+                  const badge=card?card.querySelector('.f-link-badge b'):null;
+                  return {subj:b.getAttribute('data-subj'),name:b.getAttribute('data-name'),total:v.count,
+                          label:b.textContent.trim(),batch:b.getAttribute('data-batch'),
+                          badge:badge?badge.textContent.trim():null};
+                }
+              }
+              return null;
+            }""", [min_t, max_t])
+
+        async def click_formula_btn(subj, name):
+            await pg.evaluate("""(a)=>{
+              const b=[...document.querySelectorAll('button[data-act=formula-practice]')].find(
+                x=>x.getAttribute('data-subj')===a.subj&&x.getAttribute('data-name')===a.name);
+              if(b) b.click();
+            }""", {"subj": subj, "name": name})
+
+        big = await pg.evaluate("""()=>{
+          const c=window.__debug.formulaLinks();
+          for(const [k,v] of c.entries()){ if(v.count>20) return {key:k,total:v.count}; }
+          return null;
+        }""")
+        check(big is not None, f"引擎保留全量关联（存在>20道公式，示例 {big}）")
+
+        bigbtn = await find_formula_btn(21)
+        check(bigbtn is not None and bigbtn["label"].startswith("练相关题 · 第1/") and bigbtn["batch"] == "0",
+              f"大公式首批按钮显示批次 {bigbtn}")
+        if bigbtn:
+            check(bigbtn["badge"] == str(bigbtn["total"]),
+                  f"徽章显示真实总数 {bigbtn['badge']}=={bigbtn['total']}")
+            await click_formula_btn(bigbtn["subj"], bigbtn["name"])
+            await pg.wait_for_timeout(800)
+            b1 = await session_state(pg)
+            ids1 = await pg.evaluate("()=>window.__debug.state.session.q.map(q=>q.id)")
+            exp1 = min(20, bigbtn["total"])
+            check(b1["route"] == "practice" and b1["n"] == exp1 and "第1/" in b1["title"] and "公式专练" in b1["title"],
+                  f"首批组卷 {exp1} 题带批次 {b1}")
+            # 不刷新返回公式页，验证批次记忆（state.formulaBatch 仅内存）
+            await pg.evaluate("()=>{window.location.hash='#/formula';}")
+            await pg.wait_for_selector(".formula-page .f-item", timeout=15000)
+            await pg.wait_for_timeout(450)
+            btn2 = await pg.evaluate("""(a)=>{
+              const b=[...document.querySelectorAll('button[data-act=formula-practice]')].find(
+                x=>x.getAttribute('data-subj')===a.subj&&x.getAttribute('data-name')===a.name);
+              return b?{label:b.textContent.trim(),batch:b.getAttribute('data-batch')}:null;
+            }""", {"subj": bigbtn["subj"], "name": bigbtn["name"]})
+            check(btn2 is not None and "第2/" in btn2["label"] and btn2["batch"] == "1",
+                  f"返回公式页后按钮记忆到第2批 {btn2}")
+            await click_formula_btn(bigbtn["subj"], bigbtn["name"])
+            await pg.wait_for_timeout(800)
+            b2 = await session_state(pg)
+            ids2 = await pg.evaluate("()=>window.__debug.state.session.q.map(q=>q.id)")
+            overlap = len(set(ids1) & set(ids2))
+            exp2 = min(20, max(0, bigbtn["total"] - 20))
+            check(b2["route"] == "practice" and b2["n"] == exp2 and "第2/" in b2["title"] and overlap == 0,
+                  f"第二批 {exp2} 题、与首批零重复 overlap={overlap} {b2}")
+            await pg.screenshot(path=os.path.join(SHOT, "formula-desktop-batch2.png"))
+
+        # 小公式（1~20 道）不分批：按钮无批次、标题无“批”、题数=总数
+        await open_formula(pg)
+        small = await find_formula_btn(1, 20)
+        if small:
+            check("第" not in small["label"] and small["batch"] == "0", f"小公式按钮不分批 {small}")
+            await click_formula_btn(small["subj"], small["name"])
+            await pg.wait_for_timeout(800)
+            bs = await session_state(pg)
+            check(bs["route"] == "practice" and bs["n"] == small["total"] and "公式专练" in bs["title"] and "批" not in bs["title"],
+                  f"小公式单批组卷 {bs}")
+        else:
+            log(True, "当前高数 tab 无 1~20 道小公式，跳过不分批断言")
+
         # 无关联兜底（绝不跳空页）
         await open_formula(pg)
         off_count = await pg.locator(".f-link-badge.is-off").count()
@@ -141,6 +221,8 @@ async def main():
         })""")
         check(m["items"] >= 40 and m["on"] >= 30 and m["overflow"] <= 1, f"移动390渲染无溢出 {m}")
         await pg.screenshot(path=os.path.join(SHOT, "formula-mobile.png"))
+        mb = await pg.evaluate("""()=>{const b=document.querySelector('button[data-act=formula-practice]');return b?{label:b.textContent.trim(),batch:b.getAttribute('data-batch')}:null;}""")
+        check(mb is not None and bool(mb["label"]), f"移动公式主按钮渲染 {mb}")
         if m["on"] > 0:
             await pg.locator(".f-link-badge.is-on").first.click()
             await pg.wait_for_timeout(250)
