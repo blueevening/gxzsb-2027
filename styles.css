@@ -3325,3 +3325,48 @@ body[data-no-back="1"] .topbar .back { visibility: hidden; }
   .reading-passage-col .q-passage { position: static; max-height: none; }
 }
 
+
+/* ========== V5.2.0 模考路径优化：分组列表 / 考前确认页 / 草稿与最佳成绩 ========== */
+.exam-group-title {
+  font-size: 13px; font-weight: 700; color: var(--text-sub);
+  margin: 18px 2px 10px; letter-spacing: .02em;
+}
+.exam-group-title:first-of-type { margin-top: 4px; }
+.exam-card-v2 { align-items: flex-start; }
+.exam-card-v2 .exam-main { gap: 5px; }
+.exam-card-v2 .exam-btns { justify-content: center; align-self: center; }
+.exam-card-disabled { opacity: .65; }
+.exam-best {
+  font-size: 11px; font-weight: 650; color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  padding: 2px 9px; border-radius: 999px; align-self: flex-start; margin-top: 2px;
+}
+.exam-draft {
+  font-size: 11px; font-weight: 650; color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  padding: 3px 9px; border-radius: 999px; align-self: flex-start; margin-top: 2px;
+}
+.exam-start-card { padding: 16px; }
+.exam-start-head { display: flex; align-items: center; gap: 13px; }
+.exam-start-note { font-size: 12px; line-height: 1.6; margin: 12px 0 6px; }
+.exam-start-secs { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.exam-start-sec {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); font-size: 13px;
+}
+.exam-start-sec-label { font-weight: 650; }
+.exam-draft-card {
+  padding: 14px 16px; margin-top: 12px;
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+}
+@media (max-width: 640px) {
+  .exam-card-v2 { flex-wrap: wrap; }
+  .exam-card-v2 .exam-main { flex-basis: calc(100% - 64px); }
+  .exam-card-v2 .exam-btns {
+    flex-direction: row; width: 100%; justify-content: flex-end;
+    padding-top: 4px;
+  }
+  .exam-card-v2 .exam-btns .btn { flex: 0 0 auto; }
+  .exam-start-sec { font-size: 12px; }
+}

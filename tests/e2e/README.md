@@ -89,6 +89,18 @@ python3 tests/e2e/math-accept-smoke.py
 #  英语选「阅读填空」后回题库进高等数学→题型筛选自动清洗（ftype=[]、当前筛选全部·共459题、顺序练习459题）；桌面+移动零溢出。
 #  选题纯函数 buildDailyIds（科目权重配额 8/8/5/5/4 + 科内题型轮转 + 日期种子同日稳定/跨日不同）另见 scripts/smoke.js [6.7]
 python3 tests/e2e/daily-smoke.py
+
+# V5.2.0 模考路径优化（#42/#43/#44/#45/#46/#47）：
+#  首页删除内嵌「考纲套卷」区块（六宫格「模拟考」入口保留）；独立模考列表分 公共基础课/专业基础课/综合模拟 三组、8 张卷卡显示真实题量/时长/分值与历史最佳，未完成草稿显示「继续考试」；
+#  考前确认页展示卷结构并提供 标准/紧凑(×0.75)/不限时 三档（按卷持久化 gxzsb.examDur）；暂停真正冻结（pausedRemainMs + end=null），列表/考前页可继续并重新起算截止时间；紧凑档开考 end-start≈90 分钟。桌面+移动零溢出、无 JS 错误。
+#  纯函数 buildExamPlan/examPlanQuestionCount/examDurationOptions/resolveExamMinutes 另见 scripts/smoke.js [6.8]
+python3 tests/e2e/exam-path-smoke.py
+
+# V5.2.0 随机组卷 + 历史答卷保留（exam-random-history-smoke.py）：
+#  两个独立会话开同一套 math-full，题集不完全相同（修复 pickBalanced 丢弃 shuffle 返回值导致每次组卷固定的 P1）；
+#  全真卷 full-combined 端到端 144 题/600 分/标准 540 分钟，专业三科各 27 题均匀；
+#  空卷交卷→模考列表出现「历史」→刷新后从 gxzsb.his3 恢复→历史列表 .hist-card→「查看解析」进入回看。桌面+移动双端。
+python3 tests/e2e/exam-random-history-smoke.py
 ```
 
 可用 `GXZSB_BASE=https://blueevening.github.io/gxzsb-2027/index.html` 指向线上站点做发版后验证。
