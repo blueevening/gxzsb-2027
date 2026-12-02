@@ -528,5 +528,18 @@ ok(/class="quick-3"/.test(appSrc) && /data-nav="words"/.test(appSrc) && /data-na
   ok(!!fnBody && (fnBody[0].match(/brokenDraft\(/g) || []).length >= 2, "内存与 localStorage 两条草稿分支均经过完整性校验");
 })();
 
+// [6.12] V5.2.7 答题卷进度条/题号导航优化：作答完成度进度、考试已答圆点态、当前点自动横滚、桌面去重
+(function () {
+  const appSrc5 = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const cssSrc5 = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  ok(/q-progress-wrap/.test(appSrc5) && /progPct/.test(appSrc5), "做题页顶部进度条按作答完成度 progPct 渲染");
+  ok(/dotAnswered/.test(appSrc5) && /answered/.test(appSrc5), "圆点含考试已作答态 dotAnswered/answered");
+  ok(/q-dots-top/.test(appSrc5), "顶部圆点带 q-dots-top 类（桌面与右侧答题卡去重）");
+  ok(/function\s+scrollActiveDotIntoView/.test(appSrc5) && /route === "practice"\)\s*scrollActiveDotIntoView/.test(appSrc5), "切题后当前题号圆点自动横滚居中");
+  ok(/type !== "translate" && qq\.type !== "write"/.test(appSrc5), "考试进度分母与提交按钮同源（排除 translate/write 范文题）");
+  ok(/\.q-dot\.answered/.test(cssSrc5) && /\.q-progress-pct/.test(cssSrc5), "样式含 answered 态与百分比徽章");
+  ok(!/\.q-dots-top\s*\{[^}]*display:\s*none/.test(cssSrc5), "顶部题号条双端保留（不得 display:none，以免破坏既有 goto 圆点导航）");
+})();
+
 console.log(failed ? "\nSMOKE FAILED: " + failed : "\nSMOKE PASSED");
 process.exit(failed ? 1 : 0);
