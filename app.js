@@ -404,35 +404,54 @@
         note: "高等数学 + 英语 · 两科连考（考纲参考 240 分钟，考前可选紧凑/不限时）",
         sections: [
           { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
-          { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) }
+          { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each, subN: s.subN, subEach: s.subEach })) }
         ]
       };
     }
     if (planId === "full-combined" && M && E && MJ) {
       // 全真卷 = 公共两科（数学+英语）+ 专业基础综合（电工/C/计网），题量与分值严格对齐 2027 考纲：
-      // 数学 23 题/150、英语 40 大题/150（阅读 25 子题）、专业综合 81 题/300（单选30×4+判断15×3+填空30×2+应用6×12.5），合计 144 题/600 分。
+      // 数学 23 题/150、英语 60 题/150（阅读 5 篇×5 子题=25）、专业综合 81 题/300（官方合卷总量；三科各27为题库均分方案），合计 164 题/600 分。
       // 专业段直接复用 major-combined 考纲 mix（判断 3 分、应用 12.5 分），不再二次改分；三科同配即均匀。
       const cloneMix = (mix) => mix.map((m) => ({ ...m }));
       return {
         id: "full-combined", title: "全真模拟卷", module: "combined", subject: null,
         minutes: 540, totalScore: 600, bySubject: true,
-        note: "高等数学 + 英语 + 专业基础综合 · 三科连考（练习参考 540 分钟，考前可选紧凑/不限时）",
+        note: "数学23 + 英语60 + 专业81 = 164题/600分；考纲连考参考390分钟，本练习卷标准540分钟，可选紧凑/不限时",
         sections: [
           { key: "math", label: "高等数学", subject: "高等数学", mix: M.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
-          { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each })) },
+          { key: "english", label: "英语", subject: "英语", mix: E.sections.map((s) => ({ type: s.type, n: s.n, each: s.each, subN: s.subN, subEach: s.subEach })) },
           ...MJ.sections.map((sec) => ({ key: sec.key, label: sec.label, subject: sec.subject, mix: cloneMix(sec.mix) }))
         ]
       };
     }
     return null;
   }
-  // 试卷题目数：bySubject 遍历各 section.mix.n；普通卷累加 sections.n（阅读大题按 1 道计，子题不重复计）
+  // 试卷大题/题组数量：bySubject 遍历各 section.mix.n；普通卷累加 sections.n（阅读一篇按 1 道大题计，子题不重复计）
   function examPlanQuestionCount(plan) {
     if (!plan || !Array.isArray(plan.sections)) return 0;
     let n = 0;
     plan.sections.forEach((sec) => {
       if (Array.isArray(sec.mix)) sec.mix.forEach((m) => { n += (m.n || 0); });
       else n += (sec.n || 0);
+    });
+    return n;
+  }
+  // 考生实际作答小题数（考纲口径，用于模考列表/考前页展示）：
+  // 阅读题组（type=reading 且带 subN）一篇含 subN 个小题，按 n*subN 计；其余题型一题计一。
+  // 注意：仅用于外层展示，组卷/会话/判分仍按题组对象（examPlanQuestionCount），不拆 reading 子题。
+  function examPlanAnswerCount(plan) {
+    if (!plan || !Array.isArray(plan.sections)) return 0;
+    const unit = (type, n, subN) => {
+      const per = (type === "reading" && subN) ? subN : 1;
+      return (n || 0) * per;
+    };
+    let n = 0;
+    plan.sections.forEach((sec) => {
+      if (Array.isArray(sec.mix)) {
+        sec.mix.forEach((m) => { n += unit(m.type, m.n, m.subN); });
+      } else {
+        n += unit(sec.type, sec.n, sec.subN);
+      }
     });
     return n;
   }
@@ -3066,7 +3085,7 @@
           <span class="exam-main"><span class="exam-t">${esc(meta.label)}</span><span class="exam-s">试卷配置加载中…</span></span>
         </div>`;
       }
-      const qn = examPlanQuestionCount(plan);
+      const qn = examPlanAnswerCount(plan);
       const mins = plan.minutes;
       const draft = getExamDraft(id);
       const best = bestOf(id);
@@ -3116,18 +3135,26 @@
     if (!plan) {
       return `<div class="empty">试卷配置加载中，请稍后再试<div><button class="btn btn-primary" data-nav="mock" type="button">返回模拟考</button></div></div>`;
     }
-    const qn = examPlanQuestionCount(plan);
+    const qn = examPlanAnswerCount(plan);
     const choice = getExamDurChoice(planId);
     const opts = examDurationOptions(plan);
     const draft = getExamDraft(planId);
     const meta = EXAM_META[planId] || { color: "var(--primary)", icon: "考" };
-    const secHtml = (plan.sections || []).map((sec) => {
+    // 分段作答小题数：阅读题组按 subN 展开；专业三科为题库均分方案，标注「均分」
+    const secAnswerN = (sec) => {
       if (Array.isArray(sec.mix)) {
-        const n = sec.mix.reduce((a, m) => a + (m.n || 0), 0);
-        const score = sec.mix.reduce((a, m) => a + (m.n || 0) * (m.each || 0), 0);
-        return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${n} 题 · 约 ${Math.round(score)} 分</span></div>`;
+        return sec.mix.reduce((a, m) => a + ((m.type === "reading" && m.subN) ? (m.n || 0) * m.subN : (m.n || 0)), 0);
       }
-      return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${sec.n} 题 · ${sec.target || (sec.n * (sec.each || 0))} 分</span></div>`;
+      return (sec.type === "reading" && sec.subN) ? (sec.n || 0) * sec.subN : (sec.n || 0);
+    };
+    const secHtml = (plan.sections || []).map((sec) => {
+      const splitTag = ["ee", "c", "net"].includes(sec.key) ? " · 三科均分" : "";
+      if (Array.isArray(sec.mix)) {
+        const n = secAnswerN(sec);
+        const score = sec.mix.reduce((a, m) => a + (m.n || 0) * (m.each || 0), 0);
+        return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${n} 题 · 约 ${Math.round(score)} 分${splitTag}</span></div>`;
+      }
+      return `<div class="exam-start-sec"><span class="exam-start-sec-label">${esc(sec.label)}</span><span class="muted">${secAnswerN(sec)} 题 · ${sec.target || (sec.n * (sec.each || 0))} 分</span></div>`;
     }).join("");
     const durChips = opts.map((o) =>
       `<button class="chip ${choice === o.key ? "is-active" : ""}" data-act="exam-duration" data-plan="${attr(planId)}" data-min="${o.key}" type="button">${esc(o.label)}</button>`
@@ -4570,7 +4597,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.2"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.3"}</div>
       </div>
     `;
   }

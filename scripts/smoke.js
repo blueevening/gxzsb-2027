@@ -110,7 +110,7 @@ ok(mBegin >= 0 && mEnd > mBegin, "找到 QA 纯函数标记");
 const pureSrc = appSrc.slice(mBegin, mEnd);
 const pureCtx = { console };
 vm.createContext(pureCtx);
-vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds, buildExamPlan, examPlanQuestionCount, examDurationOptions, resolveExamMinutes };", pureCtx, { timeout: 5000 });
+vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds, buildExamPlan, examPlanQuestionCount, examPlanAnswerCount, examDurationOptions, resolveExamMinutes };", pureCtx, { timeout: 5000 });
 const QA = pureCtx.__QA;
 ok(!!QA && typeof QA.normalizeHashPath === "function", "纯函数可抽取");
 
@@ -210,7 +210,15 @@ console.log("[6.8] 模考试卷标准化与时长档位（#43/#44/#47 buildExamP
     return { n: sec.mix.reduce((a, m) => a + (m.n || 0), 0), score: sec.mix.reduce((a, m) => a + (m.n || 0) * (m.each || 0), 0) };
   });
   ok(majorCounts.every((x) => x.n === 27 && Math.abs(x.score - 100) < 0.01), "全真卷专业三科均匀：各27题/100分");
-  ok(QA.examPlanQuestionCount(full) === 144, "全真卷共144题（数学23+英语40+专业81）");
+  ok(QA.examPlanQuestionCount(full) === 144, "全真卷大题/题组口径144（数学23+英语40题组+专业81）");
+  // 考纲作答小题口径：英语阅读 5 篇×5 子题=25，英语全卷 60；文化合卷 23+60=83；全真 23+60+81=164
+  const en = QA.buildExamPlan(P, "english-full");
+  const mj = QA.buildExamPlan(P, "major-combined");
+  ok(QA.examPlanAnswerCount(en) === 60, "英语卷作答口径60题（词汇20+阅读25+填空5+翻译9+写作1），got " + QA.examPlanAnswerCount(en));
+  ok(QA.examPlanAnswerCount(mj) === 81, "专业合卷作答口径81题（三科各27均分），got " + QA.examPlanAnswerCount(mj));
+  ok(QA.examPlanAnswerCount(pub) === 83, "文化合卷作答口径83题（数学23+英语60），got " + QA.examPlanAnswerCount(pub));
+  ok(QA.examPlanAnswerCount(full) === 164, "全真卷作答口径164题（数学23+英语60+专业81），got " + QA.examPlanAnswerCount(full));
+  ok(QA.examPlanAnswerCount(math) === 23 && QA.examPlanAnswerCount(ee) === 27, "数学23/电工专项27 作答口径一致");
   ok(QA.buildExamPlan(P, "not-exist") === null, "未知卷 id 返回 null");
   const mathCopy = QA.buildExamPlan(P, "math-full");
   mathCopy.minutes = 999;
