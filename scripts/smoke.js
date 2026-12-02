@@ -508,5 +508,15 @@ ok(/class="quick-3"/.test(appSrc) && /data-nav="words"/.test(appSrc) && /data-na
   ok(/q-passage-title/.test(appSrc2) && /q\.title/.test(appSrc2), "做题页文章区外层渲染 q.title（q-passage-title）");
 })();
 
+// [6.10] V5.2.5 P0：模考会话必须与题库页遗留题型筛选隔离（startSession 对 opts.exam 豁免 state.filters.type）
+(function () {
+  const appSrc3 = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  // 定位 startSession 内的题型筛选过滤块，确认考试会话被豁免
+  const m = appSrc3.match(/if\s*\(!opts\.exam\s*&&\s*state\.filters[\s\S]{0,200}?state\.filters\.type\.includes/);
+  ok(!!m, "startSession 题型筛选对考试会话(opts.exam)豁免，避免模考被题库筛选裁剪");
+  // 反向守护：非考试练习会话仍应用筛选（豁免不能扩大到所有会话）
+  ok(/!opts\.exam\s*&&\s*state\.filters/.test(appSrc3), "豁免条件仅作用于 opts.exam，练习/每日/错题会话仍受筛选");
+})();
+
 console.log(failed ? "\nSMOKE FAILED: " + failed : "\nSMOKE PASSED");
 process.exit(failed ? 1 : 0);
