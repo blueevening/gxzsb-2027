@@ -31,3 +31,7 @@ jobs:
         run: node scripts/lint-bank.js
       - name: Smoke tests
         run: node scripts/smoke.js
+      - name: mathHtml placeholder regression
+        run: node scripts/test-mathhtml-blank.js
+      - name: English natural-text guard regression
+        run: node scripts/test-english-guard.js

@@ -33,12 +33,13 @@
 html { transition: background-color 0.25s ease, color 0.25s ease; background: var(--bg); }
 body { transition: background-color 0.25s ease, color 0.25s ease; }
 [data-theme="dark"] {
-  --bg: #0F1115;
-  --card: #1A1D24;
+  /* 严格对齐设计规范：页面底 #121212、卡片 #1e1e1e（中性灰，替代旧蓝黑 #0F1115/#1A1D24） */
+  --bg: #121212;
+  --card: #1e1e1e;
   --text: #E8EAF0;
-  --text-sub: #8B8FA3;
-  --text-2: #B9BDCC;
-  --border: #2A2D38;
+  --text-sub: #9A9A9A;
+  --text-2: #C6C6C6;
+  --border: #2E2E2E;
   --primary: #5B7FFF;
   --primary-soft: rgba(91,127,255,0.12);
   --shadow: 0 1px 2px rgba(0,0,0,0.2);
@@ -667,6 +668,18 @@ body.boot-loading .shell { padding: 32px 16px; }
 .qa-toast.is-on {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+/* 复制成功反馈：品牌蓝半透明毛玻璃浮层（移动端触控友好，深色模式同步提亮） */
+.qa-toast.is-copy {
+  background: rgba(45, 91, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(45, 91, 255, 0.32);
+}
+[data-theme="dark"] .qa-toast.is-copy {
+  background: rgba(91, 127, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .explain {
@@ -2737,7 +2750,7 @@ button, .btn { min-height: 44px; }
   -webkit-backdrop-filter: blur(12px);
 }
 [data-theme="dark"] .topbar {
-  background: rgba(15,17,21,0.8);
+  background: rgba(18,18,18,0.82);
 }
 
 /* --- 底部tabbar精致化 --- */
@@ -2747,7 +2760,7 @@ button, .btn { min-height: 44px; }
   background: rgba(255,255,255,0.85);
 }
 [data-theme="dark"] .tabbar {
-  background: rgba(26,29,36,0.85);
+  background: rgba(30,30,30,0.88);
 }
 
 /* ============================================================
@@ -2987,19 +3000,19 @@ button, .btn { min-height: 44px; }
 /* 路由进入 word-learn 时 body 立即加 wb-immersive-mode，先藏 tabbar/topbar 防首帧闪现，
    等 .wb-immersive(fixed z-index:9999999) 渲染后自然全屏覆盖 */
 body.wb-immersive-mode .tabbar { display: none !important; }
-body.wb-immersive-mode .topbar { background: #12151C; border-color: #12151C; color: #E8EAF0; }
+body.wb-immersive-mode .topbar { background: #121212; border-color: #121212; color: #E8EAF0; }
 body.wb-immersive-mode .topbar button { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); color: #E8EAF0; }
 body.wb-immersive-mode .shell { padding-bottom: 0 !important; }
 .wb-immersive {
   position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important;
-  background: #12151C !important; z-index: 9999999 !important;
+  background: #121212 !important; z-index: 9999999 !important;
   display: flex !important; flex-direction: column !important;
   padding: 0 !important; overflow: hidden !important;
   margin: 0 !important;
 }
-/* wb-card 直接设深色，解决中间白色背景 */
+/* wb-card 直接设深色，解决中间白色背景（#24 归一到规范底色 #121212） */
 .wb-card {
-  background: #12151C !important;
+  background: #121212 !important;
 }
 /* v4.0 修复：基础 .wb-card 带 2px solid var(--border) + 20px 圆角，
    浅色主题下整屏会被这圈浅灰描边包住（看起来像白框）。沉浸层里必须去掉。 */
@@ -3046,7 +3059,7 @@ body.wb-immersive-mode .shell { padding-bottom: 0 !important; }
   z-index: 10;
 }
 .wb-card-inner {
-  background: #242832; border-radius: 24px;
+  background: #1e1e1e; border-radius: 24px;
   padding: 40px 28px; width: 100%; max-width: 400px;
   text-align: left;
   box-shadow: 0 20px 60px rgba(0,0,0,0.4);
@@ -3262,5 +3275,53 @@ body[data-no-back="1"] .topbar .back { visibility: hidden; }
     zoom: 1 !important;
   }
   .print-sheet { display: block !important; width: 100%; }
+}
+
+/* ============================================================
+   #24 按钮规格补全（外层增量；触控/高度基线见上方 2518 段）
+   补：ghost 按压反馈、统一按压缩放、键盘焦点、移动紧凑/导航字号/自评弹窗触控。
+   ============================================================ */
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn-ghost:active:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.btn:disabled:active,
+.btn[disabled]:active { transform: none; }
+.btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 640px) {
+  /* 紧凑次要按钮（解析页 AI/复制等行内操作）40px，避免按钮组过高 */
+  .btn-sm { min-height: 40px; padding: 0 14px; }
+  /* 做题页底部导航原 12px 偏小，提到 13px（三按钮 flex 仍不挤） */
+  .q-actions .q-nav-row .btn { font-size: 13px !important; }
+  /* 自评 / 弹窗确认等主操作按钮触控达标（覆盖 40px 局部规则） */
+  .self-assess .btn,
+  .qa-modal-actions .btn { min-height: 44px; }
+}
+
+/* ============================================================
+   #24 阅读题左右分屏（纯外层布局，不改子题事件/判分）
+   宽屏 >900px：左列文章 sticky 滚动、右列子题；≤900px 单列上下（同旧版）。
+   ============================================================ */
+@media (min-width: 901px) {
+  .practice-wrap .card.reading-card { max-width: 1120px; margin-left: auto; margin-right: auto; }
+  .reading-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 20px; align-items: start; }
+  .reading-passage-col { min-width: 0; }
+  .reading-passage-col .q-passage {
+    position: sticky; top: 12px;
+    max-height: calc(100vh - 150px);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--primary);
+    border-radius: 10px;
+    margin-bottom: 0;
+  }
+  .reading-questions-col { min-width: 0; }
+  .reading-questions-col > div:first-child { margin-top: 0 !important; }
+}
+@media (max-width: 900px) {
+  .reading-split { display: block; }
+  .reading-passage-col .q-passage { position: static; max-height: none; }
 }
 

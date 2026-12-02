@@ -165,7 +165,13 @@ ok(/智能评分/.test(appSrc) && /参考答案/.test(appSrc), "UI 显示智能�
 
 console.log("[10] T5 作答防抖 / 键盘 saveSession / 单反馈 / 未答入分母");
 ok(/lockAction/.test(appSrc), "选项/提交防抖 lockAction");
-ok(/act === "pick"[\s\S]{0,120}lockAction/.test(appSrc), "pick 走防抖");
+ok(/act === "pick"[\s\S]{0,1500}lockAction/.test(appSrc), "pick 单选/判断走防抖（阅读多子题分支提前 return，不占防抖锁）");
+// 阅读多子题需连续点击且不整体 render：reading 分支必须在单选防抖锁之前 return，避免 180ms 锁吞掉后续子题选择
+const pickStart = appSrc.indexOf('act === "pick"');
+const readBranchAt = appSrc.indexOf('if (q.type === "reading")', pickStart);
+const readReturnAt = appSrc.indexOf("不render()", readBranchAt);
+const pickLockAt = appSrc.indexOf("lockAction(180)", pickStart);
+ok(pickStart >= 0 && readBranchAt > pickStart && readReturnAt > readBranchAt && pickLockAt > readReturnAt, "阅读多子题先于防抖 return，连点不丢子题");
 const keydownBlock = appSrc.slice(appSrc.indexOf('document.addEventListener("keydown"'));
 ok(/s\.sel = opt;\s*saveSession\(\);/.test(keydownBlock), "键盘选选项后 saveSession");
 ok(/ArrowRight[\s\S]{0,40}saveSession/.test(keydownBlock), "键盘切题后 saveSession");
