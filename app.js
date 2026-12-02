@@ -2135,7 +2135,7 @@
       }
     }
   }
-  // V5.2.8 做题页题号圆点：切题/跳题后把当前题圆点横向滚动到可视区中央。
+  // V5.2.9 做题页题号圆点：切题/跳题后把当前题圆点横向滚动到可视区中央。
   // 仅处理横向溢出的圆点容器（移动端顶部条）；桌面右侧答题卡为 flex-wrap 不横向滚动，自动跳过。
   function scrollActiveDotIntoView() {
     try {
@@ -2299,7 +2299,7 @@
       ? Math.round((Object.keys(s.results).filter(function (k) { return s.results[k]; }).length / answeredN) * 100)
       : null;
 
-    // V5.2.8 圆点「已作答」视觉态与进度计数共用：仅认真实作答痕迹（已判分 results 在外层优先走 ok/bad）
+    // V5.2.9 圆点「已作答」视觉态与进度计数共用：仅认真实作答痕迹（已判分 results 在外层优先走 ok/bad）
     const dotAnswered = (qq) => {
       if (qq.id in s.results) return false;
       const a = s.answers && s.answers[qq.id];
@@ -2327,6 +2327,8 @@
       progDone = answeredN;
     }
     const progPct = progTotal ? Math.max(0, Math.min(100, Math.round((progDone / progTotal) * 100))) : 0;
+    // 仅当本卷确实含范文学习题（translate/write）时，答题卡图例才追加虚线说明（数学/专业等卷不显示冗余文案）
+    const hasFanwen = examLive && s.q.some((qq) => qq.type === "translate" || qq.type === "write");
 
     return `
       <div class="practice-head">
@@ -2679,7 +2681,7 @@
             })
             .join("")}
         </div>
-        <p class="muted" style="font-size:11px;margin-top:8px">绿=对 · 红=错 · 蓝=已作答 · 灰=未做${examLive ? " · <span style=\"color:var(--accent,#8b5cf6)\">虚线=范文题（交卷后自评，不计入进度）</span>" : ""}</p>
+        <p class="muted" style="font-size:11px;margin-top:8px">绿=对 · 红=错 · 蓝=已作答 · 灰=未做${hasFanwen ? " · <span style=\"color:var(--accent,#8b5cf6)\">虚线=范文题（交卷后自评，不计入进度）</span>" : ""}</p>
       </aside>
       </div>
     `;
@@ -4637,7 +4639,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.8"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.9"}</div>
       </div>
     `;
   }
@@ -6001,7 +6003,7 @@ function formulaFilter() {
       renderNav();
     }
     if (state.route === "formula") formulaFilter();
-    // V5.2.8 做题页：切题后题号圆点自动居中到当前题
+    // V5.2.9 做题页：切题后题号圆点自动居中到当前题
     if (state.route === "practice") scrollActiveDotIntoView();
     // 倒计时全局生效：离开练习页也继续，到点自动交卷
     ensureExamTimer();
