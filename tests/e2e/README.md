@@ -92,8 +92,8 @@ python3 tests/e2e/daily-smoke.py
 
 # V5.2.0 模考路径优化（#42/#43/#44/#45/#46/#47）：
 #  首页删除内嵌「考纲套卷」区块（六宫格「模拟考」入口保留）；独立模考列表分 公共基础课/专业基础课/综合模拟 三组、8 张卷卡显示真实题量/时长/分值与历史最佳，未完成草稿显示「继续考试」；
-#  考前确认页展示卷结构并提供 标准/紧凑(×0.75)/不限时 三档（按卷持久化 gxzsb.examDur）；暂停真正冻结（pausedRemainMs + end=null），列表/考前页可继续并重新起算截止时间；紧凑档开考 end-start≈90 分钟。桌面+移动零溢出、无 JS 错误。
-#  纯函数 buildExamPlan/examPlanQuestionCount/examDurationOptions/resolveExamMinutes 另见 scripts/smoke.js [6.8]
+#  考前确认页展示卷结构与统一标准时长（V5.2.4 起取消 标准/紧凑/不限时 档位，不再写 gxzsb.examDur）；暂停真正冻结（pausedRemainMs + end=null），列表/考前页可继续并重新起算截止时间；标准档开考 end-start≈标准时长（高数 120 分钟）。桌面+移动零溢出、无 JS 错误。
+#  纯函数 buildExamPlan/examPlanQuestionCount/examPlanAnswerCount 另见 scripts/smoke.js [6.8]
 python3 tests/e2e/exam-path-smoke.py
 
 # V5.2.0 随机组卷 + 历史答卷保留（exam-random-history-smoke.py）：

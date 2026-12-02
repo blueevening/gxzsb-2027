@@ -110,7 +110,7 @@ ok(mBegin >= 0 && mEnd > mBegin, "找到 QA 纯函数标记");
 const pureSrc = appSrc.slice(mBegin, mEnd);
 const pureCtx = { console };
 vm.createContext(pureCtx);
-vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds, buildExamPlan, examPlanQuestionCount, examPlanAnswerCount, examDurationOptions, resolveExamMinutes };", pureCtx, { timeout: 5000 });
+vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds, buildExamPlan, examPlanQuestionCount, examPlanAnswerCount };", pureCtx, { timeout: 5000 });
 const QA = pureCtx.__QA;
 ok(!!QA && typeof QA.normalizeHashPath === "function", "纯函数可抽取");
 
@@ -181,7 +181,7 @@ ok(typeof QA.buildDailyIds === "function", "buildDailyIds 可抽取");
   ok(QA.buildDailyIds(qs, "2026-12-02", 5).length === 5, "n=5 截断");
 }
 
-console.log("[6.8] 模考试卷标准化与时长档位（#43/#44/#47 buildExamPlan）");
+console.log("[6.8] 模考试卷标准化与统一标准时长（#43/#44/#47 buildExamPlan，V5.2.4 取消时长档位）");
 {
   // 独立加载权威 exam-plans-v2.js：smoke [2] 会二次加载 all-bank.js，其内联旧版 EXAM_PLANS（专项50题）
   // 经 Object.assign 覆盖主 ctx 的 D.EXAM_PLANS；浏览器 boot 仅加载一次且 exam-plans-v2 在后直接赋值，线上以 v2 为准。
@@ -223,15 +223,9 @@ console.log("[6.8] 模考试卷标准化与时长档位（#43/#44/#47 buildExamP
   const mathCopy = QA.buildExamPlan(P, "math-full");
   mathCopy.minutes = 999;
   ok(QA.buildExamPlan(P, "math-full").minutes === 120, "buildExamPlan 返回深拷贝，不污染静态配置");
-  const opts = QA.examDurationOptions(math);
-  ok(opts.length === 3 && opts[0].key === "std" && opts[1].key === "compact" && opts[2].key === "free", "时长三档 标准/紧凑/不限时");
-  ok(opts[1].minutes === Math.round(120 * 0.75), "紧凑档=标准×0.75（90）");
-  ok(opts[2].minutes === 0, "不限时 minutes=0");
-  ok(QA.resolveExamMinutes(math, "free") === 0, "free → 0（不设倒计时）");
-  ok(QA.resolveExamMinutes(math, "compact") === 90, "compact → 90");
-  ok(QA.resolveExamMinutes(math, "std") === 120, "std → 120");
-  ok(QA.resolveExamMinutes(math, "bogus") === 120, "非法档位回退标准");
-  ok(QA.examDurationOptions({ minutes: 0 }).length === 2, "无标准时长的卷仅标准+不限时两档");
+  // V5.2.4 起取消紧凑/不限时档位，所有卷统一按 plan.minutes 标准时长开考（时长由配置驱动，非硬编码）
+  ok(en.minutes === 120 && mj.minutes === 150, "英语卷标准120分钟/专业合卷标准150分钟");
+  ok([math, ee, pub, full, en, mj].every((p) => p && p.minutes > 0), "全部模考卷均为正的标准限时（无 minutes=0 不限时档）");
 }
 
 ok(QA.normalizeHashPath("#practice") === "practice", "#practice → practice");

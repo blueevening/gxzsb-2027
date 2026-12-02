@@ -39,7 +39,7 @@ async def start_exam(pg, plan_id, timeout=30000):
         await pg.wait_for_selector(".exam-start-card", timeout=15000)
         await pg.wait_for_timeout(200)
 
-    # 考前确认页 → 正式开考（默认标准时长；如需紧凑/不限时，调用方先点 [data-min] chip）
+    # 考前确认页 → 正式开考（V5.2.4 起统一标准时长，考前页已无档位选择）
     await _click_visible(pg, f'[data-act="exam"][data-plan="{plan_id}"]')
     await pg.wait_for_selector(".practice-wrap", timeout=timeout)
     await pg.wait_for_function(
