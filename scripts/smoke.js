@@ -518,5 +518,15 @@ ok(/class="quick-3"/.test(appSrc) && /data-nav="words"/.test(appSrc) && /data-na
   ok(/!opts\.exam\s*&&\s*state\.filters/.test(appSrc3), "豁免条件仅作用于 opts.exam，练习/每日/错题会话仍受筛选");
 })();
 
+// [6.11] V5.2.6：考前页草稿卡必须做完整性校验，残缺草稿（如筛选 bug 残留的英语 5 篇阅读）不得展示继续入口
+(function () {
+  const appSrc4 = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  ok(/function\s+getExamDraft[\s\S]{0,1400}?brokenDraft/.test(appSrc4), "getExamDraft 含草稿完整性校验 brokenDraft");
+  ok(/expected\s*\*\s*0\.6/.test(appSrc4), "残缺阈值为预期题组量的 60%（腰斩级残缺才隐藏，正常暂停草稿不受影响）");
+  // 两个草稿来源（内存会话 / localStorage）都必须经过校验
+  const fnBody = appSrc4.match(/function\s+getExamDraft[\s\S]*?\n  \}/);
+  ok(!!fnBody && (fnBody[0].match(/brokenDraft\(/g) || []).length >= 2, "内存与 localStorage 两条草稿分支均经过完整性校验");
+})();
+
 console.log(failed ? "\nSMOKE FAILED: " + failed : "\nSMOKE PASSED");
 process.exit(failed ? 1 : 0);
