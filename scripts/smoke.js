@@ -110,9 +110,76 @@ ok(mBegin >= 0 && mEnd > mBegin, "找到 QA 纯函数标记");
 const pureSrc = appSrc.slice(mBegin, mEnd);
 const pureCtx = { console };
 vm.createContext(pureCtx);
-vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade };", pureCtx, { timeout: 5000 });
+vm.runInContext(pureSrc + "\n;this.__QA = { localDayKey, normalizeHashPath, normalizeFilters, normAns, extractSmartPoints, smartGrade, buildDailyIds };", pureCtx, { timeout: 5000 });
 const QA = pureCtx.__QA;
 ok(!!QA && typeof QA.normalizeHashPath === "function", "纯函数可抽取");
+
+console.log("[6.5] normAns 数学等价归一（P1 判分修复）");
+const nA = QA.normAns;
+ok(typeof nA === "function", "normAns 可抽取");
+ok(nA("x³+x²+x+C") === nA("x^3+x^2+x+c"), "上标/幂等价 x³ ↔ x^3");
+ok(nA("１２３") === nA("123"), "全角数字→半角");
+ok(nA("X") === nA("x"), "大小写不敏感");
+ok(nA("−3") === nA("-3"), "Unicode 减号→ASCII");
+ok(nA("2×3") === nA("2*3"), "乘号 ×→*（非字母 x）");
+ok(nA("√(1-x²)") === nA("sqrt(1-x2)"), "根号 √→sqrt 并统一上标");
+ok(nA("2π/15") === nA("2pi/15"), "π→pi");
+ok(nA("x + y") === nA("x+y"), "去除空白");
+ok(nA("frac{x³}{3}") === nA("x3/3"), "frac 展开 + 上标压平");
+ok(nA("(1,2)") === "(1,2)" && nA("(1,2)") !== nA("12"), "保留括号逗号，防 (1,2)→12 碰撞");
+ok(nA("") === "" && nA(null) === "", "空值安全");
+ok(nA("−sin x + C") === nA("-sinx+c"), "数学表达式空格/减号/大小写综合等价");
+
+console.log("[6.6] 填空 accept 白名单不得收录错误嵌套/错位变体（#37 mf16/mr15/mf10）");
+function matchAnsPure(q, user) {
+  const u = nA(user);
+  if (!u) return false;
+  return [].concat(q.answer || [], q.accept || []).some((a) => nA(a) === u);
+}
+const acceptCases = [
+  { id: "mf16", ok: ["x⁴/4+C", "x^4/4+C", "frac{x^4}{4}+C"], bad: ["x⁴+C", "3x²+C", "x⁴/4", "x^(frac{4}{4})+C", "x(frac{4}{4})+C"] },
+  { id: "mr15", ok: ["x²/2+C", "x^2/2+C", "frac{x^2}{2}+C", "0.5x^2+C"], bad: ["x²+C", "2x+C", "x^(frac{2}{2})+C", "x²/2"] },
+  { id: "mf10", ok: ["frac{2x}{1+x²}", "frac{2x}{x²+1}", "2x/(1+x²)", "2x/(x²+1)"], bad: ["2x+x²", "(frac{2x}{1})+x^2", "1/(1+x²)"] }
+];
+for (const c of acceptCases) {
+  const q = D.questions.find((x) => x.id === c.id);
+  ok(!!q, c.id + " 题库存在");
+  if (!q) continue;
+  const acceptJson = JSON.stringify(q.accept || []);
+  ok(!/\^\(frac|\(frac\{[0-9]+\}\/\{[0-9]+\}\)/.test(acceptJson), c.id + " accept 无错误上标嵌 frac（如 x^(frac{4}{4})）");
+  for (const u of c.ok) ok(matchAnsPure(q, u), c.id + " 正确写法判对: " + u);
+  for (const u of c.bad) ok(!matchAnsPure(q, u), c.id + " 错误写法判错: " + u);
+}
+
+console.log("[6.7] 每日30题选题策略（#40 科目配额 + 题型轮转 + 种子稳定）");
+ok(typeof QA.buildDailyIds === "function", "buildDailyIds 可抽取");
+{
+  const qs = D.questions;
+  const dayA = QA.buildDailyIds(qs, "2026-12-02", 30);
+  const dayA2 = QA.buildDailyIds(qs, "2026-12-02", 30);
+  const dayB = QA.buildDailyIds(qs, "2026-12-03", 30);
+  const idSet = new Set(qs.map((q) => q.id));
+  ok(dayA.length === 30, "每日抽 30 题（got " + dayA.length + "）");
+  ok(new Set(dayA).size === 30, "30 个 id 无重复");
+  ok(dayA.every((id) => idSet.has(id)), "全部 id 存在于题库");
+  ok(dayA.join(",") === dayA2.join(","), "同日同库结果稳定");
+  ok(dayA.join(",") !== dayB.join(","), "跨日结果不同");
+  const picked = dayA.map((id) => qs.find((q) => q.id === id));
+  const subjCount = {};
+  const typeCount = {};
+  picked.forEach((q) => { subjCount[q.subject] = (subjCount[q.subject] || 0) + 1; typeCount[q.typeLabel] = (typeCount[q.typeLabel] || 0) + 1; });
+  const fiveSubj = ["高等数学", "英语", "电工电子技术基础", "C语言程序设计", "计算机网络基础"];
+  ok(fiveSubj.every((s) => (subjCount[s] || 0) >= 3), "五科均有覆盖（" + JSON.stringify(subjCount) + "）");
+  const maxSubj = Math.max.apply(null, Object.values(subjCount));
+  ok(maxSubj <= 10, "单科不垄断（最多 " + maxSubj + "/30，" + JSON.stringify(subjCount) + "）");
+  ok(Object.keys(typeCount).length >= 4, "题型多样 ≥4 种（" + JSON.stringify(typeCount) + "）");
+  ok((typeCount["单选"] || 0) <= 22, "单选不超过 22/30（" + (typeCount["单选"] || 0) + "）");
+  // 健壮性：无效 id 过滤、空输入、n 截断
+  const withBad = QA.buildDailyIds(qs.concat([{ id: "GHOST1" }, { id: "GHOST2" }]), "2026-12-02", 30);
+  ok(withBad.length === 30 && withBad.every((id) => idSet.has(id)), "含假 id 时只返回有效题");
+  ok(QA.buildDailyIds([], "2026-12-02", 30).length === 0, "空题库返回 []");
+  ok(QA.buildDailyIds(qs, "2026-12-02", 5).length === 5, "n=5 截断");
+}
 
 ok(QA.normalizeHashPath("#practice") === "practice", "#practice → practice");
 ok(QA.normalizeHashPath("#/practice") === "practice", "#/practice → practice");

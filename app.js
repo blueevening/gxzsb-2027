@@ -257,12 +257,137 @@
     const i = s.lastIndexOf(".");
     return i >= 0 && i < s.length - 1 ? s.slice(i + 1).toLowerCase() : "";
   }
-  /* 答案归一化：trim + 折叠全角空格 + 统一半角，避免因空格差异误判 */
+  /* 答案归一化（实际生效版，P1 判分修复）：
+     在保守 trim 基线上叠加安全的数学等价转换，使学生常见 ASCII/Unicode 写法与题库
+     answer/accept 等价匹配。用户输入与标准答案双侧统一过本函数，不改变“正确答案判对”。
+     设计约束：① 去空白 + 小写（数学表达式空格/大小写无语义，#29 accept 亦去空格）；
+     ② 全角 ASCII→半角；③ frac 展开并清理 LaTeX 幂/分组符号 ^ { } \；
+     ④ 上标/下标与 − × ÷ ≤ ≥ ≠ √ π ∞ 等→ASCII 等价（乘号修正为 *，勿用字母 x）；
+     ⑤ 保留 ( ) [ ] , . ; 等结构标点，避免 (1,2)→12 这类危险碰撞（全角标点已转半角）。
+     注意：上方 133 行历史强版因同名函数声明被本版覆盖，仅留作参考，勿直接恢复
+     （其 ×→x、激进删除括号/逗号存在误判风险）。 */
   function normAns(s) {
     if (s == null) return "";
-    return String(s).replace(/　/g, " ").replace(/\s+/g, " ").trim();
+    let t = String(s);
+    t = t.replace(/　/g, " ").replace(/\s+/g, "");            // 全角空格转半角后去除全部空白
+    t = t.toLowerCase();                                        // 大小写不敏感
+    t = t.replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)); // 全角 ASCII→半角
+    t = t.replace(/frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "$1/$2"); // frac{a}{b}→a/b（嵌套两轮）
+    t = t.replace(/frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "$1/$2");
+    t = t.replace(/[\\^{}]/g, "");                              // 清理 LaTeX 反斜杠/幂符/分组花括号
+    t = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (ch) => ({ "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9" }[ch]));
+    t = t.replace(/[₀₁₂₃₄₅₆₇₈₉]/g, (ch) => ({ "₀":"0","₁":"1","₂":"2","₃":"3","₄":"4","₅":"5","₆":"6","₇":"7","₈":"8","₉":"9" }[ch]));
+    t = t.replace(/−/g, "-").replace(/×/g, "*").replace(/÷/g, "/");
+    t = t.replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/≠/g, "!=");
+    t = t.replace(/√/g, "sqrt").replace(/π/g, "pi").replace(/∞/g, "inf");
+    t = t.replace(/[→←⇒]/g, "->");
+    return t;
   }
   function ansEqual(a, b) { return normAns(a) === normAns(b); }
+
+  // #40 每日30题选题：日期种子稳定洗牌（与 seededPick 同 FNV+mulberry32 算法，纯函数可单测）
+  function stableShuffle(arr, seedStr) {
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+    let s = h >>> 0;
+    const rnd = () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out = (arr || []).slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = (rnd() * (i + 1)) | 0;
+      const tmp = out[i]; out[i] = out[j]; out[j] = tmp;
+    }
+    return out;
+  }
+  // #40 每日30题选题策略：科目权重配额（公共两科为主、专业三科均衡）+ 科内题型轮转（避免单选垄断）。
+  // 纯函数：同日同库结果稳定、跨日不同；不依赖 state/localStorage，供 smoke [6.7] 与 getDaily30 复用。
+  function buildDailyIds(questions, dateKey, n) {
+    n = n || 30;
+    const pool = (questions || []).filter((q) => q && q.id);
+    if (!pool.length) return [];
+    const bySubj = new Map();
+    pool.forEach((q) => {
+      if (!bySubj.has(q.subject)) bySubj.set(q.subject, []);
+      bySubj.get(q.subject).push(q);
+    });
+    // 公共课（高数/英语）各 26%，专业三科各 16%（公共 52% / 专业 48%，对齐专升本公共+专业合卷结构）
+    const weights = { "高等数学": 0.26, "英语": 0.26, "电工电子技术基础": 0.16, "C语言程序设计": 0.16, "计算机网络基础": 0.16 };
+    const subs = Object.keys(weights).filter((s) => bySubj.has(s));
+    // 未来新增科目（不在权重表）按题量占比补入，避免漏选
+    bySubj.forEach((qs, s) => { if (subs.indexOf(s) === -1) subs.push(s); });
+    const raw = subs.map((s) => ({ s, w: weights[s] != null ? weights[s] : (bySubj.get(s).length / pool.length), avail: bySubj.get(s).length, q: 0 }));
+    // 最大余数法分配名额
+    let assigned = 0;
+    raw.forEach((r) => { r.q = Math.floor(r.w * n); assigned += r.q; });
+    let rem = n - assigned;
+    const byFrac = raw.slice().sort((a, b) => (b.w * n - Math.floor(b.w * n)) - (a.w * n - Math.floor(a.w * n)));
+    let k = 0;
+    while (rem > 0 && byFrac.length) { byFrac[k % byFrac.length].q++; rem--; k++; }
+    // 配额超过该科可用题量时 clamp，缺口按权重分给有富余的科目
+    let guard = 0;
+    let changed = true;
+    while (changed && guard++ < 20) {
+      changed = false;
+      raw.forEach((r) => {
+        if (r.q > r.avail) {
+          const over = r.q - r.avail;
+          r.q = r.avail;
+          changed = true;
+          let need = over;
+          raw.filter((o) => o !== r && o.q < o.avail)
+            .sort((a, b) => b.w - a.w)
+            .forEach((o) => {
+              if (need <= 0) return;
+              const add = Math.min(need, o.avail - o.q);
+              o.q += add; need -= add;
+            });
+        }
+      });
+    }
+    const typeOrder = ["单选", "判断", "填空", "计算", "解答", "应用", "阅读", "阅读填空", "翻译", "写作", "策略"];
+    const out = [];
+    raw.forEach((r) => {
+      const qs = bySubj.get(r.s);
+      const groups = new Map();
+      qs.forEach((q) => {
+        const t = q.typeLabel || "单选";
+        if (!groups.has(t)) groups.set(t, []);
+        groups.get(t).push(q);
+      });
+      // 题型组先按固定考纲顺序排列，再用日期种子稳定洗牌组顺序：同日稳定、跨日轮转起点变化，避免每天都是同一批头部题
+      const baseTypes = Array.from(groups.keys()).sort((a, b) => {
+        const ia = typeOrder.indexOf(a), ib = typeOrder.indexOf(b);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || String(a).localeCompare(String(b));
+      });
+      const orderedTypes = stableShuffle(baseTypes, "gxzsb-daily-" + dateKey + "-" + r.s + "-types");
+      const shuffled = {};
+      orderedTypes.forEach((t) => {
+        shuffled[t] = stableShuffle(groups.get(t).map((q) => q.id), "gxzsb-daily-" + dateKey + "-" + r.s + "-" + t);
+      });
+      const ptr = {};
+      orderedTypes.forEach((t) => { ptr[t] = 0; });
+      let taken = 0;
+      while (taken < r.q) {
+        let progressed = false;
+        for (const t of orderedTypes) {
+          if (taken >= r.q) break;
+          if (ptr[t] < shuffled[t].length) { out.push(shuffled[t][ptr[t]++]); taken++; progressed = true; }
+        }
+        if (!progressed) break;
+      }
+    });
+    // 兜底：若配额分配后仍不足 n（极端题量），用全库稳定洗牌补足
+    if (out.length < n) {
+      const have = new Set(out);
+      const rest = stableShuffle(pool.map((q) => q.id).filter((id) => !have.has(id)), "gxzsb-daily-" + dateKey + "-rest");
+      for (const id of rest) { if (out.length >= n) break; out.push(id); }
+    }
+    return out.slice(0, n);
+  }
   /* __QA_PURE_END__ */
 
   /* 主题持久化：主 key 异常时读备份 key */
@@ -955,7 +1080,8 @@
     const key = dayKey();
     let d = load("gxzsb.daily30", null);
     if (d && d.date === key && Array.isArray(d.ids) && d.ids.length) return d.ids;
-    const ids = seededPick(Q.map((q) => q.id), "gxzsb-daily-" + key, 30);
+    // #40 科目配额 + 题型轮转的均衡选题（纯函数 buildDailyIds，同日稳定）；seededPick 保留给按日期补做等场景
+    const ids = buildDailyIds(Q, key, 30);
     d = { date: key, ids };
     save("gxzsb.daily30", d);
     return ids;
@@ -963,6 +1089,56 @@
   // P2-4：按指定日期取那一天的 30 题（用于补做）
   function getDaily30ByDate(dateKey) {
     return seededPick(Q.map((q) => q.id), "gxzsb-daily-" + dateKey, 30);
+  }
+  // #38 今日30题统一入口：确保五科题库就绪 → 恢复当日草稿 → 取题并校验 id 有效性 → 建会话。
+  // 旧实现按需加载后用游离按钮 dispatchEvent 重触发（document 委托收不到），且缓存 id 失效时
+  // startSession 空 pool 不拦截，直接落到「没有可练习的题目」。此处统一兜底，不碰判分/会话内部结构。
+  async function startDaily() {
+    var allSubjects = ["高等数学", "英语", "电工电子技术基础", "C语言程序设计", "计算机网络基础"];
+    var notLoadedDaily = allSubjects.filter(function (s) { return !window.isSubjectBankLoaded || !window.isSubjectBankLoaded(s); });
+    if (notLoadedDaily.length) {
+      toast("正在加载题库…", 2000);
+      try {
+        await Promise.all(notLoadedDaily.map(function (s) { return window.loadSubjectBank(s); }));
+        D = window.STUDY_DATA || {};
+        Q = buildQ(D);
+        Q_BY_ID = new Map(Q.map(function (q) { return [q.id, q]; }));
+        _subjTotalCache = null;
+      } catch (e) {
+        toast("题库加载失败，请刷新重试");
+        return;
+      }
+    }
+    // 只恢复「每日 30 题」本身，绝不能把题库练习误当成每日任务
+    if (restoreSession(true)) { go("practice"); render(); return; }
+
+    var day = localDayKey();
+    var dailyIds = getDaily30();
+    // 缓存/种子里的 id 可能因题库更新或按需加载时序而失效：先过滤出当前题库真实存在的 id
+    var validIds = dailyIds.map(qById).filter(Boolean).map(function (q) { return q.id; });
+    if (!validIds.length) {
+      // 整份缓存失效（如旧版本 id 被替换）：清掉坏缓存，按当前题库重新生成
+      try { localStorage.removeItem("gxzsb.daily30"); } catch (e) {}
+      dailyIds = getDaily30();
+      validIds = dailyIds.map(qById).filter(Boolean).map(function (q) { return q.id; });
+    }
+    if (!validIds.length) {
+      toastLite("题库尚未就绪，请稍后重试");
+      return;
+    }
+    // 部分失效：回写清洗后的有效 id，避免下次再走空过滤
+    if (validIds.length !== dailyIds.length) {
+      save("gxzsb.daily30", { date: day, ids: validIds });
+    }
+    // 今天已答过的题保留进度，避免计数卡住 / 重复作答
+    var pre = {};
+    state.attempts.forEach(function (a) {
+      if (!a || !a.questionId) return;
+      if (localDayKey(new Date(a.at || 0)) !== day) return;
+      if (validIds.indexOf(a.questionId) === -1) return;
+      pre[a.questionId] = !!a.correct;
+    });
+    startSession({ ids: validIds, title: "每日 30 题", ordered: true, daily: true, results: pre });
   }
   function todayDoneCount() {
     const d = load("gxzsb.daily30", null);
@@ -1542,6 +1718,16 @@
     const chs = chapterList().filter((c) => c.subject === name);
     const f = state.filters;
     const qOf = Q.filter((q) => q.subject === name);
+    // #39 题型筛选按科目隔离：英语的「阅读填空/翻译/写作」等切到数学等科目时不应残留致 0 题。
+    // 仅在本科目题库已加载（qOf 非空）时清洗不兼容的 type；难度/状态/客观主观为跨科通用筛选，保留。
+    if (qOf.length && Array.isArray(f.type) && f.type.length) {
+      const validTypes = new Set(qOf.map((q) => q.typeLabel).filter(Boolean));
+      const cleanedType = f.type.filter((tp) => validTypes.has(tp));
+      if (cleanedType.length !== f.type.length) {
+        f.type = cleanedType;
+        save("gxzsb.filters", f);
+      }
+    }
     const bankLoading = state._bankLoading && state._bankLoading[name];
     const bankError = state._bankError && state._bankError[name];
     // 题库尚未加载完成时，主动触发加载并展示加载/失败状态
@@ -1602,8 +1788,22 @@
         <div class="chip-row" style="margin-bottom:12px">${statusChips}</div>
         <div style="font-size:12px;color:var(--text-sub);margin-bottom:8px">类型</div>
         <div class="chip-row">${kindChips}</div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--border)">当前筛选：${[...f.diff, ...f.type, ...f.status, ...(f.kind || [])].join(" + ") || "全部"} · 共 <b>${filtered.length}</b> 题</p>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">
+          <p class="muted" style="font-size:12px;margin:0;flex:1;min-width:0">当前筛选：${[...f.diff, ...f.type, ...f.status, ...(f.kind || [])].join(" + ") || "全部"} · 共 <b>${filtered.length}</b> 题</p>
+          ${(f.diff.length || f.type.length || f.status.length || (f.kind || []).length)
+            ? '<button class="btn btn-ghost btn-sm" data-act="clear-filter" type="button" style="flex-shrink:0;padding:4px 10px;font-size:12px">清空筛选</button>'
+            : ""}
+        </div>
       </div>
+
+      ${
+        qOf.length > 0 && filtered.length === 0 && (f.diff.length || f.type.length || f.status.length || (f.kind || []).length)
+          ? `<div class="card" style="padding:14px 16px;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+               <div style="font-size:13px;color:var(--text-sub)">当前筛选下没有题目，可放宽条件或清空筛选</div>
+               <button class="btn btn-primary btn-sm" data-act="clear-filter" type="button">清空筛选</button>
+             </div>`
+          : ""
+      }
 
       <div class="section-title">章节练习</div>
       ${
@@ -1953,12 +2153,29 @@
               s.scores[q.id] = ok ? 1 : 0;
               if (ua == null) unfilled++; // 仅未作答计未答；答错不计（错题本由 record 处理）
               record(q, ok);
+            } else if (isSubjective(q)) {
+              // 主观解答/应用（calc/apply；translate/write 已在上方处理）：交卷不自动判分、不进错题本，
+              // results=true 仅作“已交卷/待自评”占位（与 translate/write 一致）；报告按 isSubjective
+              // 单列“待自评”、不计客观分，回看对照参考答案/步骤，学生自评后再 record。
+              s.results[q.id] = true;
+              s.pendingSelfEval = s.pendingSelfEval || {};
+              s.pendingSelfEval[q.id] = true;
             } else {
-              // 普通填空/解答/应用等：未作答计未答；已作答但无法自动判分的，交卷后走主观自评/范文对照
-              const answered = examQuestionAnswered(q, s);
-              s.results[q.id] = false;
-              if (!answered) unfilled++;
-              record(q, false);
+              // 普通填空 fill（无 q.blanks）：模考交卷统一走 matchAns 自动判分（与练习 submitQ 一致），
+              // 避免数学/专业卷 fill 交卷一律 false/0；答对不进错题，答错/未答按错记录。
+              const ua = s.answers && s.answers[q.id];
+              const val = ua != null ? String(ua) : "";
+              if (val.trim() !== "") {
+                const ok = matchAns(q, val);
+                s.results[q.id] = ok;
+                s.scores = s.scores || {};
+                s.scores[q.id] = ok ? 1 : 0;
+                record(q, ok);
+              } else {
+                s.results[q.id] = false;
+                unfilled++;
+                record(q, false);
+              }
             }
           }
         }
@@ -2134,6 +2351,26 @@
                 if (isSubj) {
                   return `<div role="status" class="feedback ok">✓ 已学习（范文/译文已在上方展示）</div>`;
                 }
+                // 模考交卷回看：calc/apply 为“待自评”占位（submitExam 写 results=true 仅表示已交卷，并非真实判分），
+                // 不能落到通用“✓ 回答正确”；给出参考答案/要点与自评按钮（复用 self-ok/self-bad，支持改判纠正错题本）。
+                if (s.exam && s.examSubmitted && (q.type === "calc" || q.type === "apply")) {
+                  const assessed = !!(s.selfAssessed && s.selfAssessed[q.id]);
+                  const curOk = !!s.results[q.id];
+                  const refTxt = String(q.sample || "").trim()
+                    || (String(Array.isArray(q.answer) ? q.answer.join(" / ") : (q.answer || ""))
+                      + (q.steps && q.steps.length ? " 参考思路：" + q.steps.slice(0, 4).join(" ") : ""));
+                  const head = assessed
+                    ? `<div role="status" class="feedback ${curOk ? "ok" : "bad"}">${curOk ? "✓ 已自评：答对" : "✕ 已自评：需加强"}</div>`
+                    : `<div role="status" class="feedback" style="background:color-mix(in srgb, var(--warning) 12%, transparent);color:var(--warning)">⏳ 主观题待自评（系统不自动判分）· 请对照参考答案与评分要点自评</div>`;
+                  const ref = refTxt.trim()
+                    ? `<div class="ref-answer"><b>参考答案：</b>${mathHtml(refTxt).slice(0, 900)}</div>`
+                    : "";
+                  const btns = `<div class="self-assess">
+                      <button class="btn btn-primary btn-sm" data-act="self-ok" type="button">我答对了</button>
+                      <button class="btn btn-ghost btn-sm" data-act="self-bad" type="button">需加强</button>
+                    </div>`;
+                  return head + ref + btns;
+                }
                 // 模拟考模式：只显示对错条，不显示参考答案/自评/错因
                 if (inExam) {
                   return `<div role="status" class="feedback ${ok ? "ok" : "bad"}">${ok ? "✓ 回答正确" : "✕ 回答错误"}</div>`;
@@ -2243,9 +2480,27 @@
                 var fullTxt = fullLines.join("");
                 // 若完整解析并不比分步更丰富（只是同一段文字），就不重复展示
                 var duplicate = hasSteps && fullTxt.replace(/\s/g,"").length <= stepsTxt.replace(/\s/g,"").length + 40;
+                // 外层去重：分步速览剔除①顶部“秒懂考点”块已展示的考点行；②与下方 scorePoints 评分要点
+                // 归一化后互为覆盖的重复步骤（#29 回填的 scorePoints 多由 steps 去前缀派生）。保留独有讲解。
+                var normStepLine = function(s){
+                  return String(s || "").replace(/^【[^】]*】/, "").replace(/[\s，。、；：？！,.;:!?（）()【】\[\]“”‘’\-_/\\]/g, "").toLowerCase();
+                };
+                var spNorm = (q.scorePoints || []).map(normStepLine).filter(Boolean);
+                var visibleSteps = (q.steps || []).filter(function(s){
+                  var raw = String(s || "").trim();
+                  if (/^【(秒懂考点|核心考点|考点)】/.test(raw)) return false;
+                  if (!spNorm.length) return true;
+                  var a = normStepLine(raw);
+                  if (a.length < 8) return true;
+                  return !spNorm.some(function(b){
+                    if (b.length < 8) return false;
+                    if (a === b || b.includes(a)) return true;
+                    return a.includes(b) && b.length >= a.length * 0.6;
+                  });
+                });
                 var head = 'margin:12px 0 6px;font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--text-sub)';
                 var out = "";
-                if (hasSteps) out += '<p style="' + head + '">⚡ 分步速览</p>' + q.steps.map(fmtExpLine).join("");
+                if (visibleSteps.length) out += '<p style="' + head + '">⚡ 分步速览</p>' + visibleSteps.map(fmtExpLine).join("");
                 if (fullLines.length && !duplicate) out += '<p style="' + head + '">📘 完整解析</p>' + fullLines.map(fmtExpLine).join("");
                 return out;
               })()
@@ -4162,7 +4417,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.1.8"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.1.9"}</div>
       </div>
     `;
   }
@@ -5563,6 +5818,19 @@ function formulaFilter() {
       }
       var fi = document.getElementById("fillInput");
       if (fi && !fi.disabled) {
+        // 单空 fill/calc 输入：实时写入 s.sel；模考统一交卷时同步落 s.answers，
+        // 否则模考无逐题提交按钮，输入只停留在 DOM、切题/交卷读到空值（英语 q.blanks 走上方专门监听）。
+        fi.oninput = function () {
+          var _fs2 = state.session;
+          if (_fs2 && _fs2.q && _fs2.q[_fs2.i]) {
+            var _q2 = _fs2.q[_fs2.i];
+            _fs2.sel = fi.value;
+            if (_fs2.exam && !_q2.reading && !_q2.blanks) {
+              _fs2.answers = _fs2.answers || {};
+              _fs2.answers[_q2.id] = fi.value;
+            }
+          }
+        };
         fi.onkeydown = function(e) {
           if (e.key === "Enter") { e.preventDefault(); submitQ(); }
         };
@@ -5775,34 +6043,8 @@ function formulaFilter() {
     } else if (act === "learn-mark") {
       toastLite("已标记为已学");
     } else if (act === "daily") {
-      // 按需加载科目题库：每日30题需要所有科目
-      var allSubjects = ["高等数学","英语","电工电子技术基础","C语言程序设计","计算机网络基础"];
-      var notLoadedDaily = allSubjects.filter(function(s) { return !window.isSubjectBankLoaded || !window.isSubjectBankLoaded(s); });
-      if (notLoadedDaily.length) {
-        toast("正在加载题库…", 2000);
-        var selfD = t;
-        Promise.all(notLoadedDaily.map(function(s) { return window.loadSubjectBank(s); })).then(function() {
-          D = window.STUDY_DATA || {};
-          Q = buildQ(D);
-          render();
-          var evt = new Event('click');
-          setTimeout(function() { selfD.dispatchEvent(evt); }, 100);
-        }).catch(function() { toast("题库加载失败，请刷新重试"); });
-        return;
-      }
-      // 只恢复「每日 30 题」本身，绝不能把题库练习误当成每日任务
-      if (restoreSession(true)) { go("practice"); render(); return; }
-      const dailyIds = getDaily30();
-      // 今天已答过的题保留进度，避免计数卡住 / 重复作答
-      const day = localDayKey();
-      const pre = {};
-      state.attempts.forEach(function (a) {
-        if (!a || !a.questionId) return;
-        if (localDayKey(new Date(a.at || 0)) !== day) return;
-        if (dailyIds.indexOf(a.questionId) === -1) return;
-        pre[a.questionId] = !!a.correct;
-      });
-      startSession({ ids: dailyIds, title: "每日 30 题", ordered: true, daily: true, results: pre });
+      // #38 统一走 startDaily：按需加载五科 + 草稿恢复 + 有效 id 兜底，避免空态/游离按钮重触发
+      await startDaily();
     }
     else if (act === "review-exam") {
       // 当前模拟考已交卷，直接进入逐题回看（解析已在会话中）
@@ -5939,15 +6181,16 @@ function formulaFilter() {
       var subjName = t.getAttribute("data-name");
       if (!window.isSubjectBankLoaded || !window.isSubjectBankLoaded(subjName)) {
         toast("正在加载题库…", 2000);
-        var selfS = t;
-        window.loadSubjectBank(subjName).then(function() {
+        try {
+          await window.loadSubjectBank(subjName);
           D = window.STUDY_DATA || {};
           Q = buildQ(D);
-          render();
-          var evt = new Event('click');
-          setTimeout(function() { selfS.dispatchEvent(evt); }, 100);
-        }).catch(function() { toast("题库加载失败，请刷新重试"); });
-        return;
+          Q_BY_ID = new Map(Q.map(function (q) { return [q.id, q]; }));
+          _subjTotalCache = null;
+        } catch (e) {
+          toast("题库加载失败，请刷新重试");
+          return;
+        }
       }
       var _k = state.filters.kind;
       var _fk = _k && _k.length === 1 ? (_k[0] === "客观题" ? "obj" : "subj") : undefined;
@@ -6221,11 +6464,15 @@ function formulaFilter() {
           });
         });
       } else {
+        // 该科目 fill 池是否为“多空填空组”（英语 fill 带 q.blanks）；数学/专业卷 fill 为单空 q.answer，
+        // 不应被 blanks 条件误伤。仅当池内确有 blanks 组题时才要求 blanks，保持英语卷既有抽题行为。
+        const fillHasBlanks = pool.some((q) => q.subject === plan.subject && q.type === "fill"
+          && Array.isArray(q.blanks) && q.blanks.length > 0);
         plan.sections.forEach((sec) => {
-          // 防御性过滤：阅读大题必须含 subQuestions、填空组必须含 blanks，避免类型错配抽入异类
+          // 防御性过滤：阅读大题必须含 subQuestions；英语多空填空组必须含 blanks，避免类型错配抽入异类
           const typeOk = (q) => q.type === sec.type && q.subject === plan.subject
             && (sec.key !== "read" || (Array.isArray(q.subQuestions) && q.subQuestions.length > 0))
-            && (sec.key !== "fill" || (Array.isArray(q.blanks) && q.blanks.length > 0));
+            && (sec.key !== "fill" || !fillHasBlanks || (Array.isArray(q.blanks) && q.blanks.length > 0));
           pickBalanced(typeOk, sec.n).forEach((q) => {
             items.push({ id: q.id, score: sec.each, sectionKey: sec.key, sectionLabel: sec.label });
           });
