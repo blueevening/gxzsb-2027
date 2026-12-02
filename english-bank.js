@@ -1176,3 +1176,61 @@ I believe you would enjoy it too. You are welcome to join us this Saturday. Plea
 
 Yours sincerely,
 Li Hua`,"scorePoints":["邮件格式正确：称呼 Dear Mr. Brown、结尾 Yours sincerely / Li Hua 2分","要点齐全：项目时间内容、推荐理由（实践/自信耐心/友谊）、邀请参加 各1分（共3分）","推荐与邀请句型得体（I am writing to recommend... / You are welcome to...）2分","衔接连贯、句式多样（被动语态、and 并列、条件句）1分","词数≥80、语法拼写正确 2分"],"difficulty":2,"difficultyLabel":"强化","source":"2027-add","tags":["写作","应用文","推荐信","志愿服务"],"analysis":"【审题】文体为推荐+邀请类电子邮件，收信人为外教，语气应热情、友好、礼貌，时态以一般现在时（项目安排）与现在完成时（志愿者收获）为主。【结构】①称呼；②开头点明推荐项目；③主体介绍时间（每周六下午）、地点（社区图书馆）、内容（通过游戏和阅读帮助儿童练口语），并说明推荐理由（真实语境实践、更自信耐心、收获友谊）；④结尾邀请本周六参加并请对方回复；⑤落款。【要点覆盖】时间内容、理由、邀请缺一不可。【加分句型】I am writing to recommend...（目的）；The program is held every Saturday afternoon in...（安排，被动）；It is a great chance to...（理由）；many volunteers have become more confident and patient（收获，现在完成时）；You are welcome to join us this Saturday（邀请）；Please let me know if you are interested（回复）。【易错】①只推荐不写时间地点内容；②理由空泛，缺少实践/自信/友谊等具体点；③遗漏邀请与回复；④时态混乱；⑤格式或词数不足。","hint":"应用文·推荐信：推荐目的→时间内容理由→邀请回复→落款","steps":["【秒懂考点】推荐邀请信：项目介绍 + 推荐理由 + 邀请","【第一步：定格式】Dear Mr. Brown, 开头；Yours sincerely, Li Hua 结尾","【第二步：写目的】recommend Community English Corner","【第三步：写信息理由】Saturday afternoon/library; games/reading; practice/confident/friends","【第四步：写邀请】join this Saturday; let me know","【第五步：检查】要点齐全、时态正确、词数≥80","【范文要点】Saturday afternoon; community library; children spoken English; confident/patient/friends; join Saturday"],"pitfalls":["漏掉时间地点或活动内容","推荐理由空泛，缺少实践/自信/友谊","遗漏邀请或请对方回复","时态混乱、格式错误、词数不足80"],"score":18,"explainLevel":"subject-specific","accept":["自评"]});
+
+/* ===== V5.2.4 英语阅读/阅读填空文章标题补丁（按 id 挂载 title，不改原题字面量；外层数据增强，可整段删除回滚） ===== */
+(function () {
+  var T = {
+    "read-read01": "Work-Life Balance in the Digital Age",
+    "read-read02": "The Ethical Concerns of AI Development",
+    "read-read03": "Rethinking Traditional Education: The Finnish Model",
+    "read-read04": "Cultural Differences in International Business",
+    "read-read05": "Climate Change: A Pressing Challenge for Our Time",
+    "read-read06": "The Health Risks of Sitting and the Benefits of Movement",
+    "read-read07": "The Benefits and Controversies of the Sharing Economy",
+    "read-read08": "The Industrial Revolution and the Rise of Cities",
+    "read-read09": "The Cognitive and Emotional Benefits of Reading Literary Fiction",
+    "read-read10": "Small Talk: Building Rapport Before Business",
+    "en27-read-01": "Communication Styles Across Cultures",
+    "en27-read-02": "AI at Work: Human Skills and Lifelong Learning",
+    "en27-read-03": "Small Daily Actions for a Greener Planet",
+    "en27-read-04": "The Benefits of Volunteering for Students and the Community",
+    "en27-read-05": "Online Learning: Benefits, Challenges and Wise Use",
+    "en27-read-06": "Cultural Heritage: Protection and Passing It On",
+    "en27-read-07": "Exercise: A Helper for Study and Health",
+    "en27-read-08": "The Benefits of Reading and How to Build the Habit",
+    "en27-read-09": "Part-Time Jobs for Students: Benefits, Risks and Wise Choices",
+    "en27-read-10": "Aging Society: Challenges, Solutions and Warmth",
+    "en27-read-11": "Travel with Care: Be a Responsible Tourist",
+    "en27-read-12": "Rural Education: Difficulties, Volunteer Teaching and Social Efforts",
+    "en27-read-13": "Tea: A Cup of Chinese Culture",
+    "en27-read-14": "Managing Stress Healthily in College",
+    "en27-read-15": "Career Planning: A Flexible Guide for Students",
+    "fill-fill01": "The Gig Economy: Flexibility and Security",
+    "fill-fill02": "Quantum Computing: From Theory to Practice",
+    "fill-fill03": "School Uniforms: Equality or Individuality?",
+    "fill-fill04": "Gift-Giving Across Cultures",
+    "fill-fill05": "Plastic Pollution and Microplastics",
+    "fill-fill06": "Willpower, Decision Fatigue and Self-Control",
+    "fill-fill07": "Understanding Inflation and Purchasing Power",
+    "fill-fill08": "The Printing Press and the Spread of Literacy",
+    "fill-fill09": "Growth Mindset: Abilities Can Be Developed",
+    "fill-fill10": "Deforestation and the Loss of Forests",
+    "en27-fill-01": "Good Professional Habits for an Internship",
+    "en27-fill-02": "Digital Literacy for Modern Life",
+    "en27-fill-03": "Good Sleep for Effective Study",
+    "en27-fill-04": "Preparing for a Job Interview",
+    "en27-fill-05": "Social Media in College Life",
+    "en27-fill-06": "Public Transport in the Modern City",
+    "en27-fill-07": "Healthy Eating for Exam Preparation",
+    "en27-fill-08": "Time Management for Exam Preparation",
+    "en27-fill-09": "Chinese Traditional Festivals",
+    "en27-fill-10": "Preparing for a Safe and Enjoyable Trip",
+    "en27-fill-11": "Library Rules and Good Manners"
+  };
+  function applyTitles() {
+    var qs = (window.STUDY_DATA && window.STUDY_DATA.questions) || [];
+    qs.forEach(function (q) { if (T[q.id] && !q.title) { q.title = T[q.id]; } });
+  }
+  if (window.STUDY_DATA && window.STUDY_DATA.questions) { applyTitles(); }
+  else { window.addEventListener("load", applyTitles); }
+})();

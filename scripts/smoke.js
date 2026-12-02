@@ -494,5 +494,19 @@ ok(/class="quick-3"/.test(appSrc) && /data-nav="words"/.test(appSrc) && /data-na
   });
 })();
 
+// [6.9] V5.2.4 英语阅读/阅读填空文章标题补丁：25 篇 reading + 21 篇 fill 必须全部挂载 title
+(function () {
+  const enCtx = { console: console, window: {} };
+  vm.createContext(enCtx);
+  vm.runInContext(fs.readFileSync(path.join(root, "english-bank.js"), "utf8"), enCtx, { filename: "english-bank.js" });
+  const eqs = (enCtx.window.STUDY_DATA && enCtx.window.STUDY_DATA.questions) || [];
+  const rd = eqs.filter((q) => q.type === "reading");
+  const fl = eqs.filter((q) => q.type === "fill");
+  ok(rd.length === 25 && rd.every((q) => typeof q.title === "string" && q.title.trim()), "英语阅读 25 篇全部带标题（got " + rd.filter((q) => q.title).length + "/25）");
+  ok(fl.length === 21 && fl.every((q) => typeof q.title === "string" && q.title.trim()), "阅读填空 21 篇全部带标题（got " + fl.filter((q) => q.title).length + "/21）");
+  const appSrc2 = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  ok(/q-passage-title/.test(appSrc2) && /q\.title/.test(appSrc2), "做题页文章区外层渲染 q.title（q-passage-title）");
+})();
+
 console.log(failed ? "\nSMOKE FAILED: " + failed : "\nSMOKE PASSED");
 process.exit(failed ? 1 : 0);

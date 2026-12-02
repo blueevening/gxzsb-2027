@@ -2263,7 +2263,9 @@
     setTitle(s.q.length ? `${s.title}` : "练习", true);
     const keys = ["A", "B", "C", "D"];
     // #24 阅读题左右分屏：passage/stem/image 预计算，reading 题移入分屏左列，其余题型保持原顺序
-    const passageHtml = q.passage ? '<div class="q-passage"><div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--primary)">📖 阅读文章</div>' + q.passage.split('\n\n').map(p => `<p>${mathHtml(p)}</p>`).join('') + '</div>' : '';
+    // V5.2.4 文章标题外层展示：reading 题组与阅读填空(fill)共用 passageHtml；q.title 由题库标题补丁挂载，无标题时不渲染（不影响其他题型）
+    const passageTitleHtml = q.title ? `<div class="q-passage-title" style="font-size:15px;font-weight:700;line-height:1.55;margin:0 0 10px;color:var(--text)">${mathHtml(q.title)}</div>` : '';
+    const passageHtml = q.passage ? '<div class="q-passage">' + passageTitleHtml + '<div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--primary)">📖 阅读文章</div>' + q.passage.split('\n\n').map(p => `<p>${mathHtml(p)}</p>`).join('') + '</div>' : '';
     const stemHtml = isCodeQuestion(q.stem) ? `<div class="q-stem q-code">${mathHtml(q.stem)}</div>` : `<div class="q-stem">${mathHtml(q.stem)}</div>`;
     const imageHtml = q.image ? '<div class="q-img" style="margin:12px 0;text-align:center">' + q.image + '</div>' : '';
     const done = q.id in s.results;
@@ -4566,7 +4568,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.3"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.4"}</div>
       </div>
     `;
   }
