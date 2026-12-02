@@ -329,6 +329,15 @@ body.boot-loading .shell { padding: 32px 16px; }
   .print-sheet .p-exp { color: #333; }
   /* 保证绿字/虚线等颜色和背景真的打进 PDF，而不是被浏览器省墨模式省掉 */
   .print-sheet, .print-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* 深色主题下打印：SVG 文字/线条强制黑色，避免浅灰印在白纸上发虚（V5.3.0） */
+  [data-theme="dark"] .print-sheet svg text { fill: #000 !important; }
+  [data-theme="dark"] .print-sheet svg line,
+  [data-theme="dark"] .print-sheet svg path,
+  [data-theme="dark"] .print-sheet svg polyline,
+  [data-theme="dark"] .print-sheet svg polygon,
+  [data-theme="dark"] .print-sheet svg rect,
+  [data-theme="dark"] .print-sheet svg circle,
+  [data-theme="dark"] .print-sheet svg ellipse { stroke: #000 !important; }
 }
 
 /* P2-3 深色模式细节：主观题参考区/解析区对比度 */
@@ -2547,6 +2556,8 @@ html, body {
   overscroll-behavior-x: none;
 }
 img, svg, video, canvas { max-width: 100%; }
+/* 图片题 SVG：带 viewBox 时等比缩放，避免窄屏压宽后高度固定导致裁切/比例失调（V5.3.0） */
+.q-stem svg, .print-sheet svg { max-width: 100%; height: auto; }
 pre, code { max-width: 100%; overflow-x: auto; }
 
 /* 2) 按钮统一规格：移动端触摸区 ≥44px，桌面端 ≥36px，去除点击高亮延迟 */
@@ -2853,6 +2864,23 @@ button, .btn { min-height: 44px; }
 [data-theme="dark"] svg ellipse {
   stroke: #C8CCE0 !important;
 }
+/* 深色模式 SVG 填充适配：浅色背景/色块转半透明深底，黑色实心箭头转浅，彩色强调保留（V5.3.0） */
+[data-theme="dark"] .q-stem svg rect,
+[data-theme="dark"] .q-stem svg circle,
+[data-theme="dark"] .q-stem svg ellipse { fill: rgba(255,255,255,0.06) !important; }
+[data-theme="dark"] .q-stem svg polygon[fill="#fff9c4"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#e3"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#e8"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#bb"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#90"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#64"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#42"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#ffc"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#ffe"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#f3e"],
+[data-theme="dark"] .q-stem svg polygon[fill^="#ece"] { fill: rgba(255,255,255,0.06) !important; }
+[data-theme="dark"] .q-stem svg polygon[fill="#333"],
+[data-theme="dark"] .q-stem svg polygon[fill="#222"] { fill: #C8CCE0 !important; }
 
 /* ============ 院校查询 v2（跟随全局亮/暗主题） ============ */
 .schools-v2 .search-box { width:100%; background:var(--card); border:1px solid var(--border); border-radius:var(--radius-btn); color:var(--text); padding:11px 14px; font-size:14px; outline:none; transition:all .2s ease; }

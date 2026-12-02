@@ -2618,6 +2618,7 @@
                 <button class="btn btn-ghost btn-sm" data-act="ai-copy" data-id="${attr(q.id)}" type="button">复制题目</button>
                 <button class="btn btn-ghost btn-sm" data-act="share-q" data-id="${attr(q.id)}" type="button">分享</button>
                 <button class="btn btn-ghost btn-sm" data-act="copy-exp" type="button">一键复制解析</button>
+                <button class="btn btn-ghost btn-sm" data-act="print-q" type="button">🖨 打印本题</button>
               </div>
               <p class="muted" style="font-size:12px;margin-top:6px">静态解析不够细时，用外部 AI 按题干生成逐步讲解。</p>
             </div>
@@ -4639,7 +4640,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.9"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.0"}</div>
       </div>
     `;
   }
