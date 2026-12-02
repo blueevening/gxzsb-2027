@@ -2135,6 +2135,19 @@
       }
     }
   }
+  // V5.2.7 做题页题号圆点：切题/跳题后把当前题圆点横向滚动到可视区中央。
+  // 仅处理横向溢出的圆点容器（移动端顶部条）；桌面右侧答题卡为 flex-wrap 不横向滚动，自动跳过。
+  function scrollActiveDotIntoView() {
+    try {
+      document.querySelectorAll(".q-dots").forEach((box) => {
+        if (box.scrollWidth <= box.clientWidth + 2) return;
+        const now = box.querySelector(".q-dot.now");
+        if (!now) return;
+        const target = now.offsetLeft - box.clientWidth / 2 + now.clientWidth / 2;
+        box.scrollLeft = Math.max(0, target);
+      });
+    } catch (e) {}
+  }
   // 模考交卷前判断某题是否已有作答（基于 answers/当前 sel；模考统一交卷判分，交卷前 results 通常为空）
   function examQuestionAnswered(q, s) {
     if (!q || !s) return false;
@@ -2286,23 +2299,57 @@
       ? Math.round((Object.keys(s.results).filter(function (k) { return s.results[k]; }).length / answeredN) * 100)
       : null;
 
+    // V5.2.7 圆点「已作答」视觉态与进度计数共用：仅认真实作答痕迹（已判分 results 在外层优先走 ok/bad）
+    const dotAnswered = (qq) => {
+      if (qq.id in s.results) return false;
+      const a = s.answers && s.answers[qq.id];
+      if (qq.type === "reading" && Array.isArray(qq.subQuestions)) {
+        return !!(a && Array.isArray(a.subs) && a.subs.some((x) => x != null));
+      }
+      if (qq.blanks && Array.isArray(qq.blanks)) {
+        if (a && Array.isArray(a.blanks) && a.blanks.some((x) => String(x == null ? "" : x).trim() !== "")) return true;
+        return qq.blanks.some((_, bi) => String(s["sel_" + bi] == null ? "" : s["sel_" + bi]).trim() !== "");
+      }
+      if (a != null && a !== "" && !(Array.isArray(a) && !a.length)) return true;
+      return !!(s.sel != null && s.q[s.i] && s.q[s.i].id === qq.id);
+    };
+    // 答题进度（纯展示只读计算，不写会话/不碰判分）：
+    // 考试未交卷时分母与「提交试卷（N题未答）」按钮同源——排除 translate/write（考试中无输入、交卷后范文自评），
+    // 其余题组按真实作答痕迹计数；练习/测试/交卷回看按 results 已判题数。
+    const examLive = !!(s.exam && !s.examSubmitted);
+    let progTotal, progDone;
+    if (examLive) {
+      const countable = s.q.filter((qq) => qq.type !== "translate" && qq.type !== "write");
+      progTotal = countable.length || s.q.length;
+      progDone = countable.filter((qq) => qq.id in s.results || dotAnswered(qq)).length;
+    } else {
+      progTotal = s.q.length;
+      progDone = answeredN;
+    }
+    const progPct = progTotal ? Math.max(0, Math.min(100, Math.round((progDone / progTotal) * 100))) : 0;
+
     return `
-      <div class="q-progress"><i style="width:${((s.i + 1) / s.q.length) * 100}%"></i></div>
-      <div class="q-dots" title="点击题号">
+      <div class="practice-head">
+      <div class="q-progress-wrap">
+        <div class="q-progress" role="progressbar" aria-valuenow="${progPct}" aria-valuemin="0" aria-valuemax="100" aria-label="答题进度"><i style="width:${progPct}%"></i></div>
+        <span class="q-progress-pct">${progPct}%</span>
+      </div>
+      <div class="q-dots q-dots-top" title="点击题号跳转">
         ${s.q
           .map((qq, idx) => {
             const r = s.results[qq.id];
-            const cls = qq.id in s.results ? (r ? "ok" : "bad") : "";
-            return `<button class="q-dot ${cls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="${idx + 1}"></button>`;
+            const cls = qq.id in s.results ? (r ? "ok" : "bad") : (examLive && dotAnswered(qq) ? "answered" : "");
+            return `<button class="q-dot ${cls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="第${idx + 1}题"></button>`;
           })
           .join("")}
       </div>
       <div class="row-between" style="margin:4px 0 8px;flex-wrap:wrap;gap:4px">
         <span class="muted" style="font-size:12px"><b style="color:${isSubjective(q) ? "var(--warning)" : "var(--success)"}">${objSubLabel(q)}</b> · ${esc(q.subject)} · ${esc(q.knowledgePoint)}</span>
-        <span style="display:inline-flex;gap:4px;align-items:center">
+        <span style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
           ${s.exam ? "" : '<button class="chip ' + (state.practiceMode === "practice" ? "is-active" : "") + '" data-act="toggle-mode" type="button" style="font-size:11px;padding:2px 8px">' + (state.practiceMode === "practice" ? "✍ 练习中 · 切测试" : "📝 测试中 · 切练习") + "</button>"}
-          <span class="mono muted" style="font-size:12px">${s.i + 1}/${s.q.length}${accRun != null ? ' · 本趟正确率 <b style="color:var(--success)">' + accRun + '%</b>' : ""}${s.end ? ' · <span class="exam-timer" id="examTimer">' + formatMMSS(examRemainMs() || 0) + "</span>" : ""}${q.score ? " · " + q.score + " 分" : ""}${(q.type === "translate" || q.type === "write") ? ' · <span style="color:var(--accent,#8b5cf6);font-weight:600">范文学习</span>' : ""}</span>
+          <span class="mono muted" style="font-size:12px">${examLive ? '<b style="color:var(--primary)">已答 ' + progDone + "/" + progTotal + "</b> · " : ""}${s.i + 1}/${s.q.length}${accRun != null ? ' · 本趟正确率 <b style="color:var(--success)">' + accRun + '%</b>' : ""}${s.end ? ' · <span class="exam-timer" id="examTimer">' + formatMMSS(examRemainMs() || 0) + "</span>" : ""}${q.score ? " · " + q.score + " 分" : ""}${(q.type === "translate" || q.type === "write") ? ' · <span style="color:var(--accent,#8b5cf6);font-weight:600">范文学习</span>' : ""}</span>
         </span>
+      </div>
       </div>
 
       <div class="practice-wrap">
@@ -2614,17 +2661,19 @@
       </div>
       </div>
       <aside class="answer-card-panel card" style="padding:12px">
-        <div style="font-size:12px;font-weight:750;color:var(--text-sub);margin-bottom:8px">答题卡</div>
+        <div style="font-size:12px;font-weight:750;color:var(--text-sub);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+          <span>答题卡</span><span class="mono" style="color:var(--primary);font-weight:700">${progDone}/${progTotal}</span>
+        </div>
         <div class="q-dots" style="flex-wrap:wrap;overflow:visible">
           ${s.q
             .map((qq, idx) => {
               const r = s.results[qq.id];
-              const cls = qq.id in s.results ? (r ? "ok" : "bad") : "";
-              return `<button class="q-dot ${cls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button"></button>`;
+              const cls = qq.id in s.results ? (r ? "ok" : "bad") : (examLive && dotAnswered(qq) ? "answered" : "");
+              return `<button class="q-dot ${cls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="第${idx + 1}题"></button>`;
             })
             .join("")}
         </div>
-        <p class="muted" style="font-size:11px;margin-top:8px">绿=对 · 红=错 · 灰=未做</p>
+        <p class="muted" style="font-size:11px;margin-top:8px">绿=对 · 红=错 · 蓝=已作答 · 灰=未做</p>
       </aside>
       </div>
     `;
@@ -4582,7 +4631,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.6"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.7"}</div>
       </div>
     `;
   }
@@ -5946,6 +5995,8 @@ function formulaFilter() {
       renderNav();
     }
     if (state.route === "formula") formulaFilter();
+    // V5.2.7 做题页：切题后题号圆点自动居中到当前题
+    if (state.route === "practice") scrollActiveDotIntoView();
     // 倒计时全局生效：离开练习页也继续，到点自动交卷
     ensureExamTimer();
     if (route === "search") {

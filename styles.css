@@ -336,9 +336,13 @@ body.boot-loading .shell { padding: 32px 16px; }
 [data-theme="dark"] .ref-answer { background: rgba(255,255,255,0.04); color: var(--text); }
 [data-theme="dark"] .fill-input {
   font-family: "SF Mono", "Fira Code", Consolas, monospace; border-bottom-color: var(--border); color: var(--text); }
-[data-theme="dark"] .q-dot { background: rgba(255,255,255,0.1); }
-[data-theme="dark"] .q-dot.ok { background: #16a34a; }
-[data-theme="dark"] .q-dot.bad { background: #dc2626; }
+[data-theme="dark"] .q-dot { background: rgba(255,255,255,0.14); }
+[data-theme="dark"] .q-dot.ok { background: #22c55e; }
+[data-theme="dark"] .q-dot.bad { background: #ef4444; }
+[data-theme="dark"] .q-dot.answered { background: rgba(91,127,255,0.55); }
+[data-theme="dark"] .q-dot.now.answered { background: #5B7FFF; }
+[data-theme="dark"] .q-progress { background: rgba(255,255,255,0.12); }
+[data-theme="dark"] .q-progress-pct { color: #8AA4FF; }
 
 /* ===== 卡片 / 间距 ===== */
 .card {
@@ -531,25 +535,43 @@ body.boot-loading .shell { padding: 32px 16px; }
 .list-row .end { text-align: right; flex-shrink: 0; font-size: 12px; color: var(--text-sub); }
 
 /* ===== 答题页 ===== */
+/* V5.2.7 顶部进度区：加粗圆角进度条 + 右侧百分比，圆点导航独立一行 */
+.practice-head { margin-bottom: 10px; }
+.q-progress-wrap { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }
 .q-progress {
-  height: 2px; background: var(--border); position: relative; margin: 0 0 12px;
+  flex: 1; height: 8px; background: var(--border); position: relative;
+  border-radius: 999px; overflow: hidden;
 }
 .q-progress > i {
-  display: block; height: 100%; background: var(--primary);
-  transition: width 0.25s ease;
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 78%, #fff 0%), var(--primary));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 45%, transparent);
+  transition: width 0.3s cubic-bezier(.22,.61,.36,1);
+}
+.q-progress-pct {
+  min-width: 44px; text-align: right; font-size: 13px; font-weight: 800;
+  color: var(--primary); font-variant-numeric: tabular-nums; line-height: 1;
 }
 .q-dots {
-  display: flex; align-items: center; gap: 3px; overflow-x: auto; padding: 6px 0 2px;
-  scrollbar-width: none;
+  display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 6px 2px 4px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .q-dots::-webkit-scrollbar { display: none; }
 .q-dot {
-  width: 9px; height: 9px; min-width: 9px; min-height: 9px; padding: 0;
+  position: relative; width: 10px; height: 10px; min-width: 10px; min-height: 10px; padding: 0;
   border-radius: 50%; background: var(--border); flex-shrink: 0;
+  transition: transform .15s ease, background .15s ease, box-shadow .15s ease;
 }
+/* 注意：不要用 ::after 向外扩热区——圆点 gap 小，相邻热区重叠会拦截点击（exam-review 回归教训） */
 .q-dot.ok { background: var(--success); }
 .q-dot.bad { background: var(--error); }
-.q-dot.now { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* 考试未交卷：已作答待判（主色半透明实心），区别于绿对/红错/灰未做 */
+.q-dot.answered { background: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+.q-dot.now {
+  outline: 2px solid var(--primary); outline-offset: 1px;
+  transform: scale(1.18);
+}
+.q-dot.now.answered { background: var(--primary); }
 
 .q-stem {
   font-size: 17px; line-height: 1.8; font-weight: 600;
@@ -1023,6 +1045,7 @@ html.qa-modal-open { overflow: hidden; }
   .answer-card-panel {
     display:block; position:sticky; top:calc(var(--top-h) + 16px);
   }
+  /* V5.2.7 桌面端同时保留顶部横向题号条（既有 goto 导航/测试依赖）与右侧答题卡，二者互补不隐藏 */
   .formula-wrap { grid-template-columns:220px minmax(0,1fr); align-items:start; gap:20px; }
   .formula-side { position:sticky; top:calc(var(--top-h) + 16px); }
   .shell { max-width: 100%; }
@@ -2221,7 +2244,7 @@ sup.math-sup .frac .den { padding-top: 1px; }
 /* Զ޿ѹ */
 @media (min-width: 1200px) {
   .practice-wrap,
-  #app > .q-progress + *,
+  .practice-head,
   .shell .practice-wrap {
     max-width: 1100px;
   }
@@ -2413,15 +2436,18 @@ sup.math-sup .frac .den { padding-top: 1px; }
 .q-stem { overflow-wrap: anywhere; }
 .opt > span:not(.key):not(.mark) { min-width: 0; flex: 1; }
 
-/* 题号进度点：更紧凑，当前题高亮清晰 */
-.q-dots { gap: 4px; padding: 4px 0 0; }
-.q-dot { width: 6px; height: 6px; }
+/* 题号进度点：更紧凑，当前题高亮清晰；V5.2.7 触控热区由 ::after 扩大 */
+.q-dots { gap: 4px; padding: 4px 2px 2px; }
+.q-dot { width: 7px; height: 7px; min-width: 7px; min-height: 7px; }
 .q-dot.now {
-  width: 10px; height: 10px;
+  width: 11px; height: 11px; min-width: 11px; min-height: 11px;
   background: var(--primary);
   outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
 }
+.q-progress-wrap { gap: 8px; margin: 0 0 6px; }
+.q-progress { height: 6px; }
+.q-progress-pct { font-size: 12px; min-width: 40px; }
 
 /* 快捷键入口：小字链接，不再占一条大按钮 */
 .q-actions .shortcut-link {
