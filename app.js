@@ -2135,7 +2135,7 @@
       }
     }
   }
-  // V5.2.7 做题页题号圆点：切题/跳题后把当前题圆点横向滚动到可视区中央。
+  // V5.2.8 做题页题号圆点：切题/跳题后把当前题圆点横向滚动到可视区中央。
   // 仅处理横向溢出的圆点容器（移动端顶部条）；桌面右侧答题卡为 flex-wrap 不横向滚动，自动跳过。
   function scrollActiveDotIntoView() {
     try {
@@ -2299,7 +2299,7 @@
       ? Math.round((Object.keys(s.results).filter(function (k) { return s.results[k]; }).length / answeredN) * 100)
       : null;
 
-    // V5.2.7 圆点「已作答」视觉态与进度计数共用：仅认真实作答痕迹（已判分 results 在外层优先走 ok/bad）
+    // V5.2.8 圆点「已作答」视觉态与进度计数共用：仅认真实作答痕迹（已判分 results 在外层优先走 ok/bad）
     const dotAnswered = (qq) => {
       if (qq.id in s.results) return false;
       const a = s.answers && s.answers[qq.id];
@@ -2338,8 +2338,11 @@
         ${s.q
           .map((qq, idx) => {
             const r = s.results[qq.id];
+            const isFanwen = examLive && (qq.type === "translate" || qq.type === "write");
             const cls = qq.id in s.results ? (r ? "ok" : "bad") : (examLive && dotAnswered(qq) ? "answered" : "");
-            return `<button class="q-dot ${cls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="第${idx + 1}题"></button>`;
+            const fanwenCls = isFanwen ? " is-fanwen" : "";
+            const tip = isFanwen ? "第" + (idx + 1) + "题 · 范文学习题（交卷后自评，不计入提交进度）" : "第" + (idx + 1) + "题";
+            return `<button class="q-dot ${cls}${fanwenCls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="${tip}"></button>`;
           })
           .join("")}
       </div>
@@ -2347,7 +2350,7 @@
         <span class="muted" style="font-size:12px"><b style="color:${isSubjective(q) ? "var(--warning)" : "var(--success)"}">${objSubLabel(q)}</b> · ${esc(q.subject)} · ${esc(q.knowledgePoint)}</span>
         <span style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
           ${s.exam ? "" : '<button class="chip ' + (state.practiceMode === "practice" ? "is-active" : "") + '" data-act="toggle-mode" type="button" style="font-size:11px;padding:2px 8px">' + (state.practiceMode === "practice" ? "✍ 练习中 · 切测试" : "📝 测试中 · 切练习") + "</button>"}
-          <span class="mono muted" style="font-size:12px">${examLive ? '<b style="color:var(--primary)">已答 ' + progDone + "/" + progTotal + "</b> · " : ""}${s.i + 1}/${s.q.length}${accRun != null ? ' · 本趟正确率 <b style="color:var(--success)">' + accRun + '%</b>' : ""}${s.end ? ' · <span class="exam-timer" id="examTimer">' + formatMMSS(examRemainMs() || 0) + "</span>" : ""}${q.score ? " · " + q.score + " 分" : ""}${(q.type === "translate" || q.type === "write") ? ' · <span style="color:var(--accent,#8b5cf6);font-weight:600">范文学习</span>' : ""}</span>
+          <span class="mono muted" style="font-size:12px">${examLive ? '<b style="color:var(--primary)">已答 ' + progDone + "/" + progTotal + "</b> · 第 " + (s.i + 1) + " 题" : (s.i + 1) + "/" + s.q.length}${accRun != null ? ' · 本趟正确率 <b style="color:var(--success)">' + accRun + '%</b>' : ""}${s.end ? ' · <span class="exam-timer" id="examTimer">' + formatMMSS(examRemainMs() || 0) + "</span>" : ""}${q.score ? " · " + q.score + " 分" : ""}${(q.type === "translate" || q.type === "write") ? ' · <span style="color:var(--accent,#8b5cf6);font-weight:600">范文学习</span>' : ""}</span>
         </span>
       </div>
       </div>
@@ -2668,12 +2671,15 @@
           ${s.q
             .map((qq, idx) => {
               const r = s.results[qq.id];
+              const isFanwen = examLive && (qq.type === "translate" || qq.type === "write");
               const cls = qq.id in s.results ? (r ? "ok" : "bad") : (examLive && dotAnswered(qq) ? "answered" : "");
-              return `<button class="q-dot ${cls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="第${idx + 1}题"></button>`;
+              const fanwenCls = isFanwen ? " is-fanwen" : "";
+              const tip = isFanwen ? "第" + (idx + 1) + "题 · 范文学习题（交卷后自评，不计入提交进度）" : "第" + (idx + 1) + "题";
+              return `<button class="q-dot ${cls}${fanwenCls} ${idx === s.i ? "now" : ""}" data-act="goto" data-i="${idx}" type="button" title="${tip}"></button>`;
             })
             .join("")}
         </div>
-        <p class="muted" style="font-size:11px;margin-top:8px">绿=对 · 红=错 · 蓝=已作答 · 灰=未做</p>
+        <p class="muted" style="font-size:11px;margin-top:8px">绿=对 · 红=错 · 蓝=已作答 · 灰=未做${examLive ? " · <span style=\"color:var(--accent,#8b5cf6)\">虚线=范文题（交卷后自评，不计入进度）</span>" : ""}</p>
       </aside>
       </div>
     `;
@@ -4631,7 +4637,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.7"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.8"}</div>
       </div>
     `;
   }
@@ -5995,7 +6001,7 @@ function formulaFilter() {
       renderNav();
     }
     if (state.route === "formula") formulaFilter();
-    // V5.2.7 做题页：切题后题号圆点自动居中到当前题
+    // V5.2.8 做题页：切题后题号圆点自动居中到当前题
     if (state.route === "practice") scrollActiveDotIntoView();
     // 倒计时全局生效：离开练习页也继续，到点自动交卷
     ensureExamTimer();

@@ -539,6 +539,10 @@ ok(/class="quick-3"/.test(appSrc) && /data-nav="words"/.test(appSrc) && /data-na
   ok(/type !== "translate" && qq\.type !== "write"/.test(appSrc5), "考试进度分母与提交按钮同源（排除 translate/write 范文题）");
   ok(/\.q-dot\.answered/.test(cssSrc5) && /\.q-progress-pct/.test(cssSrc5), "样式含 answered 态与百分比徽章");
   ok(!/\.q-dots-top\s*\{[^}]*display:\s*none/.test(cssSrc5), "顶部题号条双端保留（不得 display:none，以免破坏既有 goto 圆点导航）");
+  // V5.2.8 线上目检收尾：考试 row 去重复分母（已答 N/M 后接「第 X 题」而非裸 X/Y）；范文题圆点特殊态
+  ok(/· 第 " \+ \(s\.i \+ 1\) \+ " 题"/.test(appSrc5), "考试进行中信息行位置段显示「第 X 题」，避免与已答分母重复");
+  ok(/is-fanwen/.test(appSrc5) && /\.q-dot\.is-fanwen/.test(cssSrc5), "范文题(translate/write)圆点 is-fanwen 虚线态（双端+深色）");
+  ok(/范文题（交卷后自评，不计入进度）/.test(appSrc5), "答题卡图例说明范文题不计入提交进度");
 })();
 
 console.log(failed ? "\nSMOKE FAILED: " + failed : "\nSMOKE PASSED");
