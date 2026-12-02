@@ -57,8 +57,38 @@ python3 tests/e2e/word-immersive-smoke.py
 # #24 阅读题左右分屏：桌面 grid 两列+左文 sticky，移动单列上下，点击子题事件正常、零溢出
 python3 tests/e2e/reading-split-smoke.py
 
-# #30 图片/应用题补充：电工 img-ee-06..12、计网 img-net-06..09 题干 SVG 双端真实渲染、零溢出，桌面抽样点选判对
+# #30 图片/应用题补充 + #36 旧 SVG 题补覆盖：电工 img-ee-06..12、计网 img-net-01..09 题干 SVG 双端真实渲染（含 SVG 命名空间断言）、零溢出，桌面抽样点选判对（img-ee-06 / img-net-01 / img-net-02 / img-net-07）
 python3 tests/e2e/img-apply-smoke.py
+
+# P1 normAns 判分归一：mf25 数学填空 Unicode 上标/小写与 ASCII 幂等价写法判对、错误常数判错（防恒真），桌面+移动双端零溢出
+python3 tests/e2e/math-normans-smoke.py
+
+# P1② 数学模考交卷（全对路径）：math-full 23 题（single10+fill4+calc7+apply2），普通 fill 走 matchAns 自动判对、calc/apply 占位待自评不进错题本，客观 70/70、主观 80 分、错题/未答 0
+python3 tests/e2e/math-exam-fill-smoke.py
+
+# P1② 数学模考交卷（答错路径）：fill 填非空错误值 -> results=false 且 record 进错题本，客观仅 single 50/70、报告「4 错题（含未答 0）」，主观题零污染
+python3 tests/e2e/math-exam-fill-wrong-smoke.py
+
+# P1② 组卷结构：math-full 23/150、ee/c/net-special 各 27/100（fill×10 单空）、major-combined 81/300，题型/分值/fill 形态精确断言（守护 fill 不再被 q.blanks 防御条件误伤）
+python3 tests/e2e/exam-plan-sections-smoke.py
+
+# P1②-b 模考回看自评：calc/apply 交卷回看显示「待自评」+参考答案+自评按钮（不再误显回答正确），self-ok/self-bad 改判与错题本纠正、切题不串，桌面+移动零溢出
+python3 tests/e2e/math-exam-subj-review-smoke.py
+
+# P2 解析去重：nm101 等 steps 与评分要点重复时隐藏「⚡ 分步速览」（保留评分要点/完整解析），无 scorePoints 的单选题分步讲解原样保留，桌面+移动零溢出
+python3 tests/e2e/explain-steps-dedup-smoke.py
+
+# P2 <360px 窄屏走查：320/360 两档遍历首页/tabbar/题库/单词/我的/模考入口/做题+解析/320空卷报告，断言零横向溢出、tabbar 无遮挡可点、底部按钮不被 fixed 底栏盖住、无 JS 错误（纯走查资产，当前无需改 CSS）
+python3 tests/e2e/narrow-screen-smoke.py
+
+# P3 填空 accept 白名单数据修复（#37）：mf16/mr15/mf10 练习模式真实 submitQ→matchAns，修正后正确变体（ASCII/Unicode 上标、带括号标准式、0.5x² 宽松等价）判对，旧错误嵌套白名单（x^(frac{4}{4})、(frac{2x}{1})+x^2）与错误常数判错，桌面+移动零溢出；纯函数层另见 scripts/smoke.js [6.6]
+python3 tests/e2e/math-accept-smoke.py
+
+# P0 今日30题空态阻断修复（#38）+ P1 筛选跨科目残留/清空UX（#39）+ P2 每日选题均衡（#40）：
+#  全新会话点今日30题→练习恰好30题/五科覆盖≥4/无空态；预置当天失效 gxzsb.daily30 缓存（旧 id 被替换）→自动重建30有效题；
+#  英语选「阅读填空」后回题库进高等数学→题型筛选自动清洗（ftype=[]、当前筛选全部·共459题、顺序练习459题）；桌面+移动零溢出。
+#  选题纯函数 buildDailyIds（科目权重配额 8/8/5/5/4 + 科内题型轮转 + 日期种子同日稳定/跨日不同）另见 scripts/smoke.js [6.7]
+python3 tests/e2e/daily-smoke.py
 ```
 
 可用 `GXZSB_BASE=https://blueevening.github.io/gxzsb-2027/index.html` 指向线上站点做发版后验证。
