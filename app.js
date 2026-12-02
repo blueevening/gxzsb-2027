@@ -3024,16 +3024,27 @@
   // #43/#46 读取某套卷未完成的考试草稿（内存会话优先，其次 localStorage），供列表显示「继续考试」
   function getExamDraft(planId) {
     try {
+      // V5.2.6 草稿完整性：正常未完成考试在开考时一次性组卷，草稿题数=该卷题组总数；
+      // 若草稿题数远少于考纲题量（如 V5.2.4 筛选裁剪 bug 残留的残缺会话：英语仅剩 5 篇阅读），
+      // 考前页不展示「继续考试」卡，引导用户点底部「开始考试」重新完整组卷。
+      // 仅作用于考前页展示层，不触碰 restoreSession / 判分 / 组卷内部。
+      const plan = buildExamPlan(D.EXAM_PLANS || {}, planId);
+      const expected = plan ? examPlanQuestionCount(plan) : 0;
+      const brokenDraft = (total) => expected > 0 && (total || 0) < expected * 0.6;
       const s = state.session;
       if (s && s.exam && !s.examSubmitted && s.exam.planId === planId) {
-        return { answered: Object.keys(s.results || {}).length, total: s.q ? s.q.length : 0, paused: !!s.pausedRemainMs };
+        const total = s.q ? s.q.length : 0;
+        if (brokenDraft(total)) return null;
+        return { answered: Object.keys(s.results || {}).length, total, paused: !!s.pausedRemainMs };
       }
       const raw = localStorage.getItem("gxzsb.session");
       if (!raw) return null;
       const d = JSON.parse(raw);
       if (!d || !d.exam || d.exam.planId !== planId || d.examSubmitted) return null;
       if (d.results && d.ids && Object.keys(d.results).length >= d.ids.length) return null;
-      return { answered: Object.keys(d.results || {}).length, total: (d.ids || []).length, paused: !!d.pausedRemainMs };
+      const total = (d.ids || []).length;
+      if (brokenDraft(total)) return null;
+      return { answered: Object.keys(d.results || {}).length, total, paused: !!d.pausedRemainMs };
     } catch (e) { return null; }
   }
   const EXAM_META = {
@@ -4571,7 +4582,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.5"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.2.6"}</div>
       </div>
     `;
   }
