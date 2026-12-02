@@ -543,6 +543,7 @@ ok(/class="quick-3"/.test(appSrc) && /data-nav="words"/.test(appSrc) && /data-na
   ok(/· 第 " \+ \(s\.i \+ 1\) \+ " 题"/.test(appSrc5), "考试进行中信息行位置段显示「第 X 题」，避免与已答分母重复");
   ok(/is-fanwen/.test(appSrc5) && /\.q-dot\.is-fanwen/.test(cssSrc5), "范文题(translate/write)圆点 is-fanwen 虚线态（双端+深色）");
   ok(/范文题（交卷后自评，不计入进度）/.test(appSrc5), "答题卡图例说明范文题不计入提交进度");
+  ok(/const hasFanwen = examLive && s\.q\.some/.test(appSrc5) && /\$\{hasFanwen \?/.test(appSrc5), "范文图例按本卷是否含 translate/write 条件渲染（无范文卷不显示冗余说明）");
 })();
 
 console.log(failed ? "\nSMOKE FAILED: " + failed : "\nSMOKE PASSED");

@@ -95,10 +95,14 @@ async def run(browser, vp, mobile, label, fails, errs):
         log("已答1/23·第1题" in rowNorm, f"[{label}] 信息行「已答 1/23 · 第 1 题」无重复分母（{rowText.strip()[:48]}）")
         if "已答1/23·第1题" not in rowNorm: fails.append(f"{label} 信息行文案错 {rowText.strip()[:60]}")
         if "1/23·1/23" in rowNorm: fails.append(f"{label} 信息行仍重复分母 {rowText.strip()[:60]}")
-        # 数学卷无范文题，顶部不应出现 is-fanwen
+        # 数学卷无范文题，顶部不应出现 is-fanwen，答题卡图例也不应出现范文说明
         nFanwenTop = await pg.eval_on_selector_all(".q-dots-top .q-dot.is-fanwen", "els=>els.length")
         log(nFanwenTop == 0, f"[{label}] 数学卷顶部无范文题圆点（实际 {nFanwenTop}）")
         if nFanwenTop != 0: fails.append(f"{label} 数学卷误标范文点 {nFanwenTop}")
+        asideLegend = await pg.text_content(".answer-card-panel p") or ""
+        log("虚线=范文题" not in re.sub(r"\s+", "", asideLegend),
+            f"[{label}] 数学卷答题卡图例不显示范文说明（{asideLegend.strip()[:40]}）")
+        if "虚线=范文题" in re.sub(r"\s+", "", asideLegend): fails.append(f"{label} 数学卷图例冗余范文说明")
         log("answered" in nowCls and "now" in nowCls, f"[{label}] 当前圆点为 answered+now（{nowCls}）")
         if not ("answered" in nowCls and "now" in nowCls): fails.append(f"{label} 圆点态错 {nowCls}")
 
