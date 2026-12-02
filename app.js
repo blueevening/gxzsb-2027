@@ -603,7 +603,7 @@
     return true;
   }
 
-  function toastLite(msg, ms) {
+  function toastLite(msg, ms, opts) {
     try {
       var el = document.getElementById("qaToast");
       if (!el) {
@@ -614,7 +614,14 @@
         el.setAttribute("aria-live", "polite");
         document.body.appendChild(el);
       }
-      el.textContent = String(msg || "");
+      // 复制成功反馈走蓝色半透明浮层：显式 opts.tone 优先（兼容第三参直接传字符串）；
+      // 未显式指定时按文案集中推断，"复制失败/错误"不命中，避免错误提示也变蓝。
+      var tone = (opts && (opts.tone || opts)) || null;
+      if (typeof tone !== "string") tone = null;
+      var text = String(msg || "");
+      if (!tone && /复制/.test(text) && !/失败|错误|异常/.test(text)) tone = "copy";
+      el.className = "qa-toast" + (tone ? " is-" + tone : "");
+      el.textContent = text;
       el.classList.add("is-on");
       clearTimeout(el._t);
       el._t = setTimeout(function () { el.classList.remove("is-on"); }, ms || 2800);
@@ -1888,14 +1895,29 @@
       }
     }
   }
+  // 模考交卷前判断某题是否已有作答（基于 answers/当前 sel；模考统一交卷判分，交卷前 results 通常为空）
+  function examQuestionAnswered(q, s) {
+    if (!q || !s) return false;
+    const a = s.answers && s.answers[q.id];
+    if (q.type === "reading" && Array.isArray(q.subQuestions)) {
+      return !!(a && Array.isArray(a.subs) && a.subs.some((x) => x != null));
+    }
+    if (q.blanks && Array.isArray(q.blanks)) {
+      if (a && Array.isArray(a.blanks) && a.blanks.some((x) => String(x == null ? "" : x).trim() !== "")) return true;
+      return q.blanks.some((_, bi) => String(s["sel_" + bi] == null ? "" : s["sel_" + bi]).trim() !== "");
+    }
+    if (q.type === "translate" || q.type === "write" || q.type === "calc" || q.type === "apply") return true; // 主观题不纳入未答计数
+    if (a != null && a !== "") return true;
+    return !!(s.sel != null && s.q && s.q[s.i] && s.q[s.i].id === q.id);
+  }
   function submitExam(auto) {
     const s = state.session;
     if (!s || !s.exam) return false;
     if (s.examSubmitted) return true;
-    // 先算真正未答题数（范文学习类不算）
+    // 交卷前未答数：基于作答记录（answers/当前 sel）；主观题（翻译/写作/解答/应用）不纳入弹窗计数
     let unfilled0 = 0;
     s.q.forEach((q) => {
-      if (!(q.id in s.results) && q.type !== "translate" && q.type !== "write") unfilled0++;
+      if (!isSubjective(q) && !examQuestionAnswered(q, s)) unfilled0++;
     });
     const doSubmit = function () {
       // 交卷前把当前题最后一次选择落入 answers（最后一题可能未经 nextQ 保存）
@@ -1919,7 +1941,8 @@
               s.results[q.id] = g.ok;
               s.scores = s.scores || {};
               s.scores[q.id] = g.ratio;
-              if (!g.ok) unfilled++;
+              // 仅“整组完全未作答”计未答；部分作答但有错由 results=false 进错题，不混为未答
+              if (g.answered === 0) unfilled++;
               record(q, g.ok);
             } else if (q.type === "single" || q.type === "judge") {
               // 客观单选/判断：按交卷前保存的作答判分（模考无逐题提交按钮，统一在交卷判）
@@ -1928,11 +1951,13 @@
               s.results[q.id] = ok;
               s.scores = s.scores || {};
               s.scores[q.id] = ok ? 1 : 0;
-              if (!ok) unfilled++;
+              if (ua == null) unfilled++; // 仅未作答计未答；答错不计（错题本由 record 处理）
               record(q, ok);
             } else {
+              // 普通填空/解答/应用等：未作答计未答；已作答但无法自动判分的，交卷后走主观自评/范文对照
+              const answered = examQuestionAnswered(q, s);
               s.results[q.id] = false;
-              unfilled++;
+              if (!answered) unfilled++;
               record(q, false);
             }
           }
@@ -1983,6 +2008,10 @@
     s.submitted = q.id in s.results;
     setTitle(s.q.length ? `${s.title}` : "练习", true);
     const keys = ["A", "B", "C", "D"];
+    // #24 阅读题左右分屏：passage/stem/image 预计算，reading 题移入分屏左列，其余题型保持原顺序
+    const passageHtml = q.passage ? '<div class="q-passage"><div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--primary)">📖 阅读文章</div>' + q.passage.split('\n\n').map(p => `<p>${mathHtml(p)}</p>`).join('') + '</div>' : '';
+    const stemHtml = isCodeQuestion(q.stem) ? `<div class="q-stem q-code">${mathHtml(q.stem)}</div>` : `<div class="q-stem">${mathHtml(q.stem)}</div>`;
+    const imageHtml = q.image ? '<div class="q-img" style="margin:12px 0;text-align:center">' + q.image + '</div>' : '';
     const done = q.id in s.results;
     const exp = ensureExplain(q);
     const wrongN = (state.wrong[q.id] && state.wrong[q.id].n) || 0;
@@ -2019,13 +2048,11 @@
 
       <div class="practice-wrap">
       <div>
-      <div class="card">
-        ${q.passage ? '<div class="q-passage"><div style="font-weight:600;margin-bottom:10px;font-size:13px;color:var(--primary)">📖 阅读文章</div>' + q.passage.split('\n\n').map(p => `<p>${mathHtml(p)}</p>`).join('') + '</div>' : ''}
-        ${isCodeQuestion(q.stem) ? `<div class="q-stem q-code">${mathHtml(q.stem)}</div>` : `<div class="q-stem">${mathHtml(q.stem)}</div>`}
-        ${q.image ? '<div class="q-img" style="margin:12px 0;text-align:center">' + q.image + '</div>' : ''}
+      <div class="card ${q.type === "reading" ? "reading-card" : ""}">
+        ${q.type !== "reading" ? passageHtml + stemHtml + imageHtml : ""}
         ${
           q.type === "reading"
-            ? (q.subQuestions || []).map((sq, sqIdx) => {
+            ? `<div class="reading-split"><div class="reading-passage-col">${passageHtml}${stemHtml}${imageHtml}</div><div class="reading-questions-col">${(q.subQuestions || []).map((sq, sqIdx) => {
                 const sqAns = sq.answer;
                 return `<div style="margin:20px 0;padding:14px;background:var(--bg-soft);border-radius:10px">
                   <div style="font-weight:600;margin-bottom:10px;font-size:15px">第${sqIdx + 1}题：${mathHtml(sq.stem)}</div>
@@ -2037,7 +2064,8 @@
                       if (!s.submitted && (s.sel === selKey || (savedSubs && savedSubs[sqIdx] === idx))) cls += " is-selected";
                       if (done) {
                         if (opt === sqAns) cls += " is-correct";
-                        else if (s.sel === selKey) cls += " is-wrong";
+                        // 模考回看时 reading 的 s.sel 是 {subs:[...]} 对象，错选高亮需同时看 savedSubs 索引
+                        else if (s.sel === selKey || (savedSubs && savedSubs[sqIdx] === idx)) cls += " is-wrong";
                       }
                       return `<button class="${cls}" data-act="pick" data-opt="${attr(selKey)}" type="button" ${s.submitted ? "disabled" : ""}>
                         <span class="key">${keys[idx] || idx + 1}</span>
@@ -2049,7 +2077,7 @@
                   ${done ? `<div style="margin-top:8px;font-size:13px;color:var(--primary)">💡 正确答案：<b style="color:var(--success)">${mathHtml(sq.answer)}</b></div>
                   ${sq.evidence ? `<div style="margin-top:6px;padding:8px;background:color-mix(in srgb, var(--primary) 8%, transparent);border-radius:6px;font-size:13px;color:var(--text-sub);line-height:1.6">📖 原文：${mathHtml(sq.evidence)}${sq.evidenceZh ? `<br><span style="color:var(--muted);font-size:12px">译：${mathHtml(sq.evidenceZh)}</span>` : ""}</div>` : ""}` : ""}
                 </div>`;
-              }).join("")
+              }).join("")}</div></div>`
             : q.blanks
             ? (q.blanks || []).map((blank, bIdx) => {
                 const savedBlanks = (s.answers && s.answers[q.id] && Array.isArray(s.answers[q.id].blanks)) ? s.answers[q.id].blanks : null;
@@ -2422,7 +2450,8 @@
       record(q, ok);
     }
     s.answers = s.answers || {};
-    if (s.sel != null && q && q.id != null) s.answers[q.id] = s.sel;
+    // 阅读/题组填空的结构化答案已在 pick/input 时写入，避免被最后一次 s.sel 字符串覆盖
+    if (s.sel != null && q && q.id != null && q.type !== "reading" && !q.blanks) s.answers[q.id] = s.sel;
     saveSession();
     render();
     // 提交后自动滚到按钮栏，方便立刻点下一题
@@ -2610,22 +2639,34 @@
     const mm = String(Math.floor(sec / 60)).padStart(2, "0");
     const ss = String(sec % 60).padStart(2, "0");
 
-    // 题型 / 科目
+    // 题型 / 科目（模考区分客观自动判分与主观待自评，避免翻译/写作交卷白送满分导致总分虚高）
+    const examMode = !!s.exam;
     const by = {};
+    let objGot = 0, objFull = 0, subjFull = 0, subjN = 0;
     allIds.forEach((id) => {
       const q = qById(id);
       if (!q) return;
       const k = s.exam && s.exam.sectionOf && s.exam.sectionOf[id] ? s.exam.sectionOf[id].sectionLabel : q.typeLabel;
-      by[k] = by[k] || { n: 0, ok: 0, got: 0, full: 0 };
+      by[k] = by[k] || { n: 0, ok: 0, got: 0, full: 0, subj: false };
       by[k].n++;
+      const isSubj = isSubjective(q);
+      if (isSubj) by[k].subj = true;
       const isOk = id in s.results && !!s.results[id];
       if (isOk) by[k].ok++;
       const sc = (s.exam && s.exam.scoreOf && s.exam.scoreOf[id]) || q.score || 1;
       by[k].full += sc;
+      if (isSubj && examMode) {
+        // 主观题（翻译/写作/解答/应用）：交卷不自动评分，报告单列“待自评”，不计入客观得分
+        subjFull += sc; subjN++;
+        return;
+      }
       // 题组型（reading/阅读填空）按正确率比例给分；普通题按对错整题给分
       const ratio = (s.scores && s.scores[id] != null) ? s.scores[id] : (isOk ? 1 : 0);
       by[k].got += sc * ratio;
+      if (examMode) { objGot += sc * ratio; objFull += sc; }
     });
+    const totalFull = (s.exam && s.exam.plan && s.exam.plan.totalScore) || (objFull + subjFull);
+    const objGotR = Math.round(objGot * 10) / 10;
 
     return `
       <div class="card">
@@ -2636,20 +2677,37 @@
           <div class="stat-box"><div class="n">${mm}:${ss}</div><div class="l">用时</div></div>
           <div class="stat-box"><div class="n">${wrongN}</div><div class="l">错题（含未答 ${unansN}）</div></div>
         </div>
+        ${s.exam ? `
+        <div style="margin-top:12px;padding:12px 14px;border-radius:10px;background:color-mix(in srgb, var(--primary) 8%, transparent);border-left:3px solid var(--primary)">
+          <div style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;font-size:14px">
+            <span>客观题得分：<b style="font-size:20px;color:var(--primary)">${objGotR}</b> / ${objFull}</span>
+            ${subjN ? `<span style="color:var(--warning);font-weight:600">主观题待自评：${subjFull} 分（${subjN} 题）</span>` : ""}
+            <span class="muted" style="font-size:12px">试卷满分 ${totalFull} 分</span>
+          </div>
+          ${subjN ? `<p class="muted" style="font-size:12px;margin:8px 0 0;line-height:1.6">翻译 / 写作 / 解答等主观题不自动判分；点下方「逐题回看」对照范文与评分要点自评，客观题已按答案自动评分。</p>` : ""}
+        </div>` : ""}
       </div>
 
       <div class="section-title">${s.exam ? "考纲目标对照" : "题型 / 模块"}</div>
       <div class="card">
         ${Object.entries(by)
           .map(([k, r]) => {
+            // 模考主观 section（翻译/写作/解答/应用）：不自动评分，进度条显示“待自评”，不标红薄弱
+            if (s.exam && r.subj) {
+              return `<div class="hbar-row">
+                <div class="label">${esc(k)} <span class="muted" style="font-size:11px">主观·待自评</span></div>
+                <div class="hbar-track"><div class="hbar-fill" style="width:0%;background:var(--warning)"></div></div>
+                <div class="val">待评 ${r.full}</div>
+              </div>`;
+            }
             const target = s.exam && s.exam.plan && s.exam.plan.sections ? (s.exam.plan.sections.find((x) => x.key === k || x.label === k) || {}).target || r.full : r.full;
             const gap = Math.max(0, target - r.got);
             const weak = target && gap >= target * 0.2;
             return `<div class="hbar-row">
               <div class="label">${esc(k)}</div>
               <div class="hbar-track"><div class="hbar-fill" style="width:${Math.max(3, Math.round((r.got / (r.full || 1)) * 100))}%;background:${weak ? "var(--error)" : "var(--primary)"}"></div></div>
-              <div class="val">${r.got}/${target || r.full}</div>
-            </div>${weak ? `<p class="muted" style="font-size:12px;margin:0 0 8px">「${esc(k)}」距目标差 ${gap} 分，建议重点补强</p>` : ""}`;
+              <div class="val">${Math.round(r.got * 10) / 10}/${target || r.full}</div>
+            </div>${weak ? `<p class="muted" style="font-size:12px;margin:0 0 8px">「${esc(k)}」距目标差 ${Math.round(gap * 10) / 10} 分，建议重点补强</p>` : ""}`;
           })
           .join("")}
       </div>
@@ -4104,7 +4162,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.1.7"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.1.8"}</div>
       </div>
     `;
   }
@@ -4245,11 +4303,47 @@ function formulaFilter() {
     });
   }
 
+  // 英语自然语言判定（渲染层保护，仅外层包裹，不改变任何判分/数据）：
+  // 英语题干/选项/解析含密集英文功能词，不应走 mathHtml 的下标 _ / 上标 ^ / 横排分数 a/b 转换，
+  // 否则填空占位 “________” 会跳过空格吞掉后续首字母（如 _a 被包成 <sub>a</sub>），造成字符变小、与下划线重叠。
+  // 仅在“明确是英文自然语言且无数学公式强特征”时返回 true；数学/电工/计网文本保守走原 mathHtml 逻辑。
+  function isEnglishNaturalText(raw) {
+    const s = String(raw == null ? "" : raw);
+    if (!s || s.length < 8) return false;
+    // 数学公式强特征：交给原 mathHtml
+    if (/\\frac|\\sqrt|\\sum|\\int|\\dfrac|\\times|\\div|\\pi|\\alpha|\\beta|\\gamma|\\theta|\\Delta|frac\{|\^\{|\_\{|\$[^$]{1,40}\$/.test(s)) return false;
+    // 紧邻的上下标（x_i、e^(...)、_{...}）；英语填空占位 “________ and” 中 _ 后是空格，不会命中
+    if (/[\^_][0-9{(A-Za-z]/.test(s)) return false;
+    // 等式/数学运算符/Unicode 上标（高数、电工公式、C 赋值与自增）
+    if (/[=×÷∥∑√≈≤≥≠∈→∫∂²³¹]/.test(s)) return false;
+    // 含任何中文字符（解析/步骤/译文/中文选项）→ 交给原 mathHtml，保证公式排版零回归
+    const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+    if (cjk > 0) return false;
+    // 纯英文自然语言：至少 3 个长度≥3 的拉丁单词（排除 TCP/IP、Uoc 等短术语/变量）
+    const words = s.match(/[A-Za-z]{3,}/g) || [];
+    return words.length >= 3;
+  }
+
   function mathHtml(expr) {
     let raw = String(expr == null ? "" : expr);
     // 先提取安全 HTML 片段（<br>、<svg>），避免被 escKeep 转义
     var safe = extractSafeHtml(raw);
     raw = safe.text;
+    // 填空占位符外层保护：连续下划线（______）或“_ 后紧接空白/标点/结尾”是填空题横线，
+    // 不是数学下标；先换成无下划线 token，避免内部 _ 解析跳过空白吞掉后续首字母（______ and → 末尾 _ 吞 a/t）。
+    // 数学单下划线下标（x_i、R_1、∫_a、_{2}，_ 后紧邻字符）不匹配，仍走原转换；token 在出口精确还原。
+    var blankStore = [];
+    raw = raw.replace(/_{2,}|_(?=[\s.,;:!?。，；：、）)\]】]|$)/g, function (m) {
+      blankStore.push(m);
+      return "\u0001BLANK" + (blankStore.length - 1) + "\u0001";
+    });
+    function restoreBlanks(s) {
+      return String(s).replace(/\u0001BLANK(\d+)\u0001/g, function (_, n) { return blankStore[parseInt(n, 10)]; });
+    }
+    // 英语自然语言快路径：只做 HTML 转义并还原安全片段，跳过下标/上标/分数转换（修复填空占位吞首字母）
+    if (isEnglishNaturalText(raw)) {
+      return restoreBlanks(restoreSafeHtml(escKeep(raw), safe.keep));
+    }
     // 横排简单分数 a/b → frac{a}{b}，统一渲染成上下堆叠（分子上/分母下）
     // 快速路径：没有斜杠就跳过所有正则匹配，省性能（大部分英文/中文文本不含/）
     if (raw.indexOf("/") !== -1) {
@@ -4332,7 +4426,7 @@ function formulaFilter() {
       out += escKeep(raw[i]);
       i++;
     }
-    return restoreSafeHtml(autoFrac(out), safe.keep);
+    return restoreBlanks(restoreSafeHtml(autoFrac(out), safe.keep));
   }
   function autoFrac(html) {
     let s0 = String(html == null ? "" : html);
@@ -5883,7 +5977,6 @@ function formulaFilter() {
     } else if (act === "pick") {
       const s = state.session;
       if (!s || s.submitted) return;
-      if (!lockAction(180)) return;
       const q = s.q[s.i];
       if (q.type === "reading") {
         // 阅读题：多子题分别选，不整体render，避免丢失其他子题选择
@@ -5905,6 +5998,7 @@ function formulaFilter() {
         saveSession();
         return;  // 不render()
       }
+      if (!lockAction(180)) return; // 阅读多子题在上方分支已 return（不防抖，避免连点丢子题）；单选/判断仍防连点
       s.sel = t.getAttribute("data-opt");
       saveSession();
       render();
@@ -5944,7 +6038,8 @@ function formulaFilter() {
     else if (act === "goto") {
       const s = state.session;
       s.answers = s.answers || {};
-      if (s.sel != null && s.q[s.i]) s.answers[s.q[s.i].id] = s.sel;
+      // 阅读题 {subs:[]} 与题组填空 {blanks:[]} 是结构化答案，不能用 s.sel 字符串覆盖（与 nextQ/prevQ/doSubmit 口径一致）
+      if (s.sel != null && s.q[s.i] && s.q[s.i].type !== "reading" && !s.q[s.i].blanks) s.answers[s.q[s.i].id] = s.sel;
       s.i = +t.getAttribute("data-i");
       s.sel = s.answers[s.q[s.i].id] != null ? s.answers[s.q[s.i].id] : null;
       s.submitted = s.q[s.i].id in s.results;
@@ -6127,7 +6222,11 @@ function formulaFilter() {
         });
       } else {
         plan.sections.forEach((sec) => {
-          pickBalanced((q) => q.type === sec.type && q.subject === plan.subject, sec.n).forEach((q) => {
+          // 防御性过滤：阅读大题必须含 subQuestions、填空组必须含 blanks，避免类型错配抽入异类
+          const typeOk = (q) => q.type === sec.type && q.subject === plan.subject
+            && (sec.key !== "read" || (Array.isArray(q.subQuestions) && q.subQuestions.length > 0))
+            && (sec.key !== "fill" || (Array.isArray(q.blanks) && q.blanks.length > 0));
+          pickBalanced(typeOk, sec.n).forEach((q) => {
             items.push({ id: q.id, score: sec.each, sectionKey: sec.key, sectionLabel: sec.label });
           });
         });
@@ -6513,6 +6612,9 @@ function formulaFilter() {
     } else if (act === "theme") {
       state.theme = saveThemeSafe(state.theme === "dark" ? "light" : "dark");
       document.documentElement.setAttribute("data-theme", state.theme);
+      // 同步浏览器地址栏 theme-color：深色 #121212，浅色恢复 #F7F8FA（首屏内联脚本只处理了 dark 首帧）
+      var _themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (_themeMeta) _themeMeta.setAttribute("content", state.theme === "dark" ? "#121212" : "#F7F8FA");
     } else if (act === "logout") {
       stopRealtime();
       if (sb) sb.auth.signOut();

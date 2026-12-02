@@ -1,13 +1,18 @@
 {
   "name": "gxzsb-2027",
-  "version": "5.1.7",
+  "version": "5.1.8",
   "private": true,
   "description": "广西专升本刷题站（纯静态，GitHub Pages）",
   "scripts": {
-    "check": "node scripts/check-version.js && node scripts/lint-bank.js && node scripts/check-refs.js && node scripts/smoke.js",
+    "check": "node scripts/check-version.js && node scripts/lint-bank.js && node scripts/check-refs.js && node scripts/test-mathhtml-blank.js && node scripts/test-english-guard.js && node scripts/smoke.js",
     "check-version": "node scripts/check-version.js",
     "lint": "node scripts/lint-bank.js",
     "refs": "node scripts/check-refs.js",
-    "smoke": "node scripts/smoke.js"
+    "smoke": "node scripts/smoke.js",
+    "test:mathhtml": "node scripts/test-mathhtml-blank.js",
+    "test:english-guard": "node scripts/test-english-guard.js",
+    "audit:exam": "node scripts/audit-exam.js",
+    "smoke:e2e": "python3 tests/e2e/render-regression.py",
+    "smoke:exam": "python3 tests/e2e/exam-empty-smoke.py"
   }
 }
