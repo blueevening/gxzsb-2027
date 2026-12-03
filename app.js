@@ -3070,6 +3070,21 @@
 
       <div class="section-title">下一步</div>
       <div class="card" style="display:flex;flex-direction:column;gap:8px">
+        ${(function () {
+          // V5.3.5 公式分批专练：做完一批后在报告页直接续练下一批（末批后循环回第 1 批）。
+          // 仅精准分批会话（runFormulaPractice 挂 s.formulaBatch 且 totalBatches>1）显示；
+          // 普通练习/模考/兜底随机/小公式（一批即完）均不显示，零影响。
+          const fb = s.formulaBatch;
+          if (!fb || !fb.subj || !fb.name) return "";
+          const info = formulaBatchInfo(fb.subj, fb.name);
+          if (!info.totalBatches || info.totalBatches <= 1) return "";
+          const nextLabel = (info.nextIndex % info.totalBatches) + 1;
+          const isLoop = info.nextIndex === 0 && fb.bi >= info.totalBatches - 1;
+          const label = isLoop
+            ? "🔁 再练一轮 · 第1/" + info.totalBatches + "批"
+            : "➡ 练下一批 · 第" + nextLabel + "/" + info.totalBatches + "批";
+          return '<button class="btn btn-primary btn-block" data-act="formula-next-batch" data-subj="' + attr(fb.subj) + '" data-name="' + attr(fb.name) + '" type="button">' + label + "</button>";
+        })()}
         ${s.exam ? '<button class="btn btn-primary btn-block" data-act="review-exam" type="button">逐题回看 / 对答案</button>' : ""}
         <button class="btn btn-ghost btn-block" data-act="due" type="button">复习错题</button>
         <button class="btn btn-ghost btn-block" data-act="weak" type="button">薄弱强化</button>
@@ -4207,6 +4222,11 @@ function ensureExplain(q) {
         ? "公式专练 · " + name + "（第" + (bi + 1) + "/" + totalBatches + "批）"
         : "公式专练 · " + name;
       startSession({ ids: ids, title: title });
+      // V5.3.5 外层会话标记：供练习报告页渲染「练下一批」。仅挂内存 session（saveSession 白名单不含此字段，
+      // 不持久化、不参与判分/恢复）；仅精准分批（total>20）会话挂载，兜底/小公式/普通练习均不挂。
+      if (state.session) {
+        state.session.formulaBatch = { subj: subj, name: name, bi: bi, totalBatches: totalBatches };
+      }
       state.formulaBatch[key] = bi + 1;  // 记忆下一批；末批后由 formulaBatchInfo/此处取模回 0
       persistFormulaBatch();             // V5.3.4 持久化到独立 LS，刷新/重开不丢批次进度
       return;
@@ -5082,7 +5102,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.4"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.5"}</div>
       </div>
     `;
   }
@@ -7611,6 +7631,10 @@ function formulaFilter() {
     } else if (act === "formula-practice") {
       const fb = t.getAttribute("data-batch");
       runFormulaPractice(t.getAttribute("data-subj") || "", t.getAttribute("data-name") || "", fb == null || fb === "" ? null : parseInt(fb, 10));
+    } else if (act === "formula-next-batch") {
+      // V5.3.5 报告页「练下一批」：不传显式批次，由 runFormulaPractice 读 state.formulaBatch 记忆的下一批，
+      // 末批后内部取模回 0 循环；与公式卡按钮共用同一套切批/持久化/兜底逻辑。
+      runFormulaPractice(t.getAttribute("data-subj") || "", t.getAttribute("data-name") || "", null);
     } else if (act === "formula-toggle") {
       const card = t.closest(".f-card");
       const pv = card ? card.querySelector(".f-link-preview") : null;
@@ -8052,5 +8076,5 @@ function formulaFilter() {
   }, 3000);
 
   // 调试钩子：暴露关键变量用于测试
-  window.__debug = { state, Q, render, viewPractice, startSession, buildQ, formulaLinks: computeFormulaLinks, getFormulaLink };
+  window.__debug = { state, Q, render, viewPractice, viewReport, startSession, buildQ, formulaLinks: computeFormulaLinks, getFormulaLink, formulaBatchInfo, runFormulaPractice };
 })();
