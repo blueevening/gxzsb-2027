@@ -3480,3 +3480,34 @@ body[data-no-back="1"] .topbar .back { visibility: hidden; }
   .exam-card-v2 .exam-btns .btn { flex: 0 0 auto; }
   .exam-start-sec { font-size: 12px; }
 }
+
+/* ===== V5.3.7 #28 词汇模考策略状态条（主题感知，深色严格适配 #1e1e1e） ===== */
+.vocab-policy-bar {
+  margin: 10px 0 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  background: var(--card, #f4f6fb);
+  color: var(--text-sub, #667085);
+  border: 1px solid var(--border, #e5e7eb);
+}
+.vocab-policy-bar .vpb-label { font-weight: 650; color: var(--text, #1f2937); }
+.vocab-policy-bar.vp-ok {
+  background: #eefaf3;
+  color: #157f4b;
+  border-color: #bfe8d2;
+}
+.vocab-policy-bar.vp-ok .vpb-label { color: #0f6b3e; }
+[data-theme="dark"] .vocab-policy-bar {
+  background: #1e1e1e;
+  color: #a8adb8;
+  border-color: #33363d;
+}
+[data-theme="dark"] .vocab-policy-bar .vpb-label { color: #e5e7eb; }
+[data-theme="dark"] .vocab-policy-bar.vp-ok {
+  background: #16241d;
+  color: #7fd6a8;
+  border-color: #2c4a3a;
+}
+[data-theme="dark"] .vocab-policy-bar.vp-ok .vpb-label { color: #9fe6c0; }
