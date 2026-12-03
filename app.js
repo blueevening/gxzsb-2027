@@ -79,6 +79,7 @@
     streak: "gxzsb.streak3",
     history: "gxzsb.his3",
     reports: "gxzsb.rep3",
+    vocabPolicy: "gxzsb.vocabExamPolicy.v1",
   };
 
   const load = (k, fb) => {
@@ -92,6 +93,135 @@
       return fb;
     }
   };
+
+  /* ========== V5.3.7 #28 词汇标签化 + 模考 section 正确率驱动 examExclude（纯外层策略，默认保守可回滚） ==========
+     背景：PR#20 曾把 ch-en-vocab 126 道词汇 choice + ch-en-1 2 道 single 共 128 道软降级（examExclude，不物理删）。
+     本模块不改动题库数据与判分，只在英语全真卷（english-full）组卷池外层：
+       1) vocabTagOf 只读给词汇/语法单选打标签；
+       2) computeVocabSectionStats 从 state.history 聚合 vocab section 客观题正确率；
+       3) decideVocabExamPolicy 保守决策：冷启动/样本不足/低正确率/灰区一律维持基线（q.examExclude），
+          仅当样本充足且正确率≥highThreshold 时 relax（放宽纯词汇标签题回 vocab section 候选）；
+       4) 策略用户覆盖存独立 LS gxzsb.vocabExamPolicy.v1，可一键 enabled=false 回滚。
+     注意：本块必须位于 state 初始化之前（state.vocabExamPolicy 启动时调用 loadVocabExamPolicy）。 */
+  const VOCAB_POLICY_LS = LS.vocabPolicy;
+  const VOCAB_POLICY_DEFAULT = {
+    enabled: true,          // 总开关；false 时完全维持 PR#20 基线，不做任何动态放宽
+    highThreshold: 0.80,   // vocab section 正确率≥此值才允许放宽词汇题回归
+    lowThreshold: 0.60,    // ≤此值维持基线（本期不自动新增排除，避免误伤语法题）
+    minSample: 10,          // 至少累计多少道 vocab 题次才参与决策（约半套 vocab section）
+    relaxPlanIds: ["english-full"] // 仅对这些卷的 vocab section 生效，其他卷零影响
+  };
+  // 纯词汇标签：严格章节 ch-en-vocab，或知识点命中纯词汇白名单（语法类另标 vocab-grammar，不参与自动放宽）
+  const VOCAB_KP_RE = /词汇|动词短语|固定搭配|介词|冠词|代词|词性转换|形容词辨析|副词|名词辨析|词义辨析/;
+  const VOCAB_GRAMMAR_KP_RE = /时态|语态|情态动词|非谓语|从句|主谓一致|连词|状语|定语|宾语|感叹句|比较级|最高级|疑问词|被动|虚拟语气|倒装/;
+  function vocabTagOf(q) {
+    if (!q || q.subject !== "英语") return null;
+    if (q.type !== "single" && q.type !== "choice") return null; // 仅单选/选择类（choice 经 buildQ 转 single）
+    const ch = String(q.chapter || "");
+    const kp = String(q.knowledgePoint || "");
+    if (ch === "ch-en-vocab" || VOCAB_KP_RE.test(kp)) return "vocab";
+    if (VOCAB_GRAMMAR_KP_RE.test(kp)) return "vocab-grammar";
+    return null;
+  }
+  function loadVocabExamPolicy() {
+    const p = load(VOCAB_POLICY_LS, null);
+    if (!p || typeof p !== "object") return Object.assign({}, VOCAB_POLICY_DEFAULT);
+    const out = Object.assign({}, VOCAB_POLICY_DEFAULT);
+    if (typeof p.enabled === "boolean") out.enabled = p.enabled;
+    [["highThreshold", 0.5, 1], ["lowThreshold", 0, 1], ["minSample", 1, 200]].forEach(([k, lo, hi]) => {
+      const v = Number(p[k]);
+      if (isFinite(v) && v >= lo && v <= hi) out[k] = v;
+    });
+    if (Array.isArray(p.relaxPlanIds) && p.relaxPlanIds.length) {
+      out.relaxPlanIds = p.relaxPlanIds.filter((x) => typeof x === "string");
+    }
+    return out;
+  }
+  function persistVocabExamPolicy(patch) {
+    try {
+      const cur = loadVocabExamPolicy();
+      const next = Object.assign({}, cur, patch || {});
+      save(VOCAB_POLICY_LS, next);
+      state.vocabExamPolicy = next;
+      return next;
+    } catch (e) { return loadVocabExamPolicy(); }
+  }
+  // 从模考历史聚合指定卷 vocab section 的客观题正确率（题组型按 scores ratio，普通题按 results 布尔）
+  function computeVocabSectionStats(history, planId) {
+    const list = Array.isArray(history) ? history : (state.history || []);
+    let correct = 0, total = 0, exams = 0;
+    list.forEach((h) => {
+      if (!h || !h.exam || !h.exam.sectionOf) return;
+      if (planId && h.exam.planId !== planId) return;
+      const sec = h.exam.sectionOf;
+      let inExam = false;
+      (h.ids || []).forEach((id) => {
+        const meta = sec[id];
+        if (!meta || meta.sectionKey !== "vocab") return;
+        inExam = true;
+        total += 1;
+        const ratio = (h.scores && h.scores[id] != null) ? Number(h.scores[id]) : (h.results && h.results[id] ? 1 : 0);
+        if (isFinite(ratio)) correct += Math.max(0, Math.min(1, ratio));
+      });
+      if (inExam) exams += 1;
+    });
+    return {
+      planId: planId || "english-full",
+      exams: exams,
+      total: total,
+      correct: Math.round(correct * 100) / 100,
+      acc: total ? correct / total : null
+    };
+  }
+  // 保守决策：返回 {action:"baseline"|"relax", reason, stats, policy}
+  function decideVocabExamPolicy(stats, policy) {
+    const pol = policy || (state.vocabExamPolicy || loadVocabExamPolicy());
+    const st = stats || computeVocabSectionStats(state.history, "english-full");
+    const base = { action: "baseline", reason: "default-baseline", stats: st, policy: pol };
+    if (!pol.enabled) return Object.assign({}, base, { reason: "disabled" });
+    if (!st || !st.total) return Object.assign({}, base, { reason: "no-data" });
+    if (st.total < pol.minSample) return Object.assign({}, base, { reason: "insufficient-sample" });
+    if (st.acc == null) return Object.assign({}, base, { reason: "no-acc" });
+    if (st.acc >= pol.highThreshold) return { action: "relax", reason: "high-acc", stats: st, policy: pol };
+    if (st.acc <= pol.lowThreshold) return Object.assign({}, base, { reason: "low-acc-keep-baseline" });
+    return Object.assign({}, base, { reason: "gray-zone-keep-baseline" });
+  }
+  // 本次组卷动态放宽的题 id 集合：仅 relax 且卷在白名单内时，放宽带 examExclude 的纯词汇标签题
+  function vocabRelaxIdSet(planId, decision) {
+    const dec = decision || decideVocabExamPolicy();
+    if (dec.action !== "relax") return new Set();
+    if (!dec.policy.relaxPlanIds || dec.policy.relaxPlanIds.indexOf(planId) < 0) return new Set();
+    const set = new Set();
+    Q.forEach((q) => {
+      if (q && q.examExclude && vocabTagOf(q) === "vocab") set.add(q.id);
+    });
+    return set;
+  }
+  // 考前页只读状态条文案（仅 english-full）
+  function vocabPolicyStatusHtml(planId) {
+    if (planId !== "english-full") return "";
+    const pol = state.vocabExamPolicy || loadVocabExamPolicy();
+    const st = computeVocabSectionStats(state.history, planId);
+    const dec = decideVocabExamPolicy(st, pol);
+    let txt, cls;
+    if (!pol.enabled) { txt = "词汇策略已关闭 · 维持软降级基线（128 道）"; cls = "muted"; }
+    else if (dec.action === "relax") {
+      txt = "词汇 section 近期正确率 " + Math.round(st.acc * 100) + "%（" + st.total + " 题次）· 已按数据放宽纯词汇题回归候选";
+      cls = "vp-ok";
+    } else if (st.total < pol.minSample) {
+      txt = "词汇 section 样本不足（" + st.total + "/" + pol.minSample + " 题次）· 维持软降级基线，考完几场后自动评估";
+      cls = "muted";
+    } else if (st.acc != null) {
+      txt = "词汇 section 近期正确率 " + Math.round(st.acc * 100) + "% · 维持软降级基线（阈值 " + Math.round(pol.highThreshold * 100) + "% 才放宽）";
+      cls = "muted";
+    } else {
+      txt = "词汇策略待数据 · 维持软降级基线";
+      cls = "muted";
+    }
+    return '<div class="vocab-policy-bar ' + cls + '" data-vocab-policy="1">'
+      + '<span class="vpb-label">词汇模考策略：</span>' + txt + '</div>';
+  }
+
   // 存储满 / 隐私模式 / 被系统清理时，写入会静默失败；至少让用户知道进度没保住。
   // 同一会话只提示一次，避免每次答题都弹。
   let storageWarned = false;
@@ -509,6 +639,7 @@
     formulaTab: "高等数学",
     searchQ: "",
     formulaBatch: {},   // 公式专练分批记忆：key=subj::name -> 下一批 index；启动时从独立 LS gxzsb.formulaBatch.v1 恢复（V5.3.4，仅公式外层 UI 状态）
+    vocabExamPolicy: loadVocabExamPolicy(), // V5.3.7 #28 词汇 section 正确率驱动 examExclude 的用户覆盖/最近决策（纯外层策略，默认保守基线）
   };
 
   /* ========== 云端进度同步 ========== */
@@ -2912,6 +3043,7 @@
       scheduleSync();
     } catch (e) {}
   }
+
   function prevQ() {
     const s = state.session;
     if (!s || s.i === 0) return;
@@ -3234,6 +3366,7 @@
         </div>
         <div class="exam-start-note muted">${esc(plan.note || "")}</div>
         <div class="exam-start-secs">${secHtml}</div>
+        ${vocabPolicyStatusHtml(planId)}
       </div>
       ${draft ? `<div class="card exam-draft-card">
         <div>● 该卷有未完成考试（已答 ${draft.answered}/${draft.total} 题${draft.paused ? " · 已暂停" : ""}）</div>
@@ -5102,7 +5235,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.6"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.7"}</div>
       </div>
     `;
   }
@@ -7064,7 +7197,11 @@ function formulaFilter() {
       // 排除上次同套卷考过的题，保证每次题目不同（题不够时自动回退）
       const lastExam = (state.history || []).find((h) => h.exam && h.exam.planId === planId);
       if (lastExam && lastExam.ids) lastExam.ids.forEach((id) => used.add(id));
-      const pool = Q.filter((q) => !q.examExclude);
+      // V5.3.7 #28：默认严格维持 PR#20 软降级基线（排除 examExclude）；
+      // 仅当 english-full vocab section 历史正确率达标且策略开启时，外层动态放宽纯词汇标签题（vocabRelaxIdSet）。
+      const vocabDecision = decideVocabExamPolicy();
+      const vocabRelax = vocabRelaxIdSet(planId, vocabDecision);
+      const pool = Q.filter((q) => !q.examExclude || vocabRelax.has(q.id));
 
       // 按章节均匀分配：每类题型的题目从各章节均匀抽
       const pickBalanced = (filterFn, n) => {
@@ -8076,5 +8213,6 @@ function formulaFilter() {
   }, 3000);
 
   // 调试钩子：暴露关键变量用于测试
-  window.__debug = { state, Q, render, viewPractice, viewReport, startSession, buildQ, formulaLinks: computeFormulaLinks, getFormulaLink, formulaBatchInfo, runFormulaPractice };
+  window.__debug = { state, Q, getQ: () => Q, render, viewPractice, viewReport, startSession, buildQ, formulaLinks: computeFormulaLinks, getFormulaLink, formulaBatchInfo, runFormulaPractice,
+    vocabTagOf, computeVocabSectionStats, decideVocabExamPolicy, vocabRelaxIdSet, loadVocabExamPolicy, persistVocabExamPolicy, vocabPolicyStatusHtml };
 })();
