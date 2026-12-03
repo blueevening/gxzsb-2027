@@ -1,6 +1,6 @@
 {
   "name": "gxzsb-2027",
-  "version": "5.3.3",
+  "version": "5.3.4",
   "private": true,
   "description": "广西专升本刷题站（纯静态，GitHub Pages）",
   "scripts": {

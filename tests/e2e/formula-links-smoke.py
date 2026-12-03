@@ -151,6 +151,65 @@ async def main():
                   f"第二批 {exp2} 题、与首批零重复 overlap={overlap} {b2}")
             await pg.screenshot(path=os.path.join(SHOT, "formula-desktop-batch2.png"))
 
+        # ---- V5.3.4 批次进度 localStorage 持久化（刷新恢复 / 越界回0 / 非法JSON降级）----
+        async def read_formula_btn(subj, name):
+            return await pg.evaluate("""(a)=>{
+              const b=[...document.querySelectorAll('button[data-act=formula-practice]')].find(
+                x=>x.getAttribute('data-subj')===a.subj&&x.getAttribute('data-name')===a.name);
+              return b?{label:b.textContent.trim(),batch:b.getAttribute('data-batch')}:null;
+            }""", {"subj": subj, "name": name})
+
+        async def read_batch_ls(subj, name, key):
+            return await pg.evaluate("""(a)=>{
+              try{const o=JSON.parse(localStorage.getItem(a.k)||'{}');return o[a.subj+'::'+a.name];}
+              catch(e){return 'ERR';}
+            }""", {"k": key, "subj": subj, "name": name})
+
+        await open_formula(pg)  # 上一步第二批停在做题页，先回公式页再查找按钮
+        pbig = await find_formula_btn(61)  # 至少4批，保证“第3批”恢复断言有效
+        if pbig:
+            ls_key = "gxzsb.formulaBatch.v1"
+            await pg.evaluate("(k)=>localStorage.removeItem(k)", ls_key)
+            await open_formula(pg)  # 干净加载，state 从空 LS 起步
+            await click_formula_btn(pbig["subj"], pbig["name"])
+            await pg.wait_for_timeout(800)
+            pb1 = await session_state(pg)
+            check(pb1["route"] == "practice" and "第1/" in pb1["title"], f"持久化用例首批 {pb1}")
+            ls1 = await read_batch_ls(pbig["subj"], pbig["name"], ls_key)
+            check(ls1 == 1, f"首批成功写入批次 LS=1（实际 {ls1}）")
+            # 不刷新返回公式页，点第2批（内存记忆），成功后 LS=2
+            await pg.evaluate("()=>{window.location.hash='#/formula';}")
+            await pg.wait_for_selector(".formula-page .f-item", timeout=15000)
+            await pg.wait_for_timeout(450)
+            await click_formula_btn(pbig["subj"], pbig["name"])
+            await pg.wait_for_timeout(800)
+            pb2 = await session_state(pg)
+            check(pb2["route"] == "practice" and "第2/" in pb2["title"], f"持久化用例第二批 {pb2}")
+            ls2 = await read_batch_ls(pbig["subj"], pbig["name"], ls_key)
+            check(ls2 == 2, f"第二批成功写入批次 LS=2（实际 {ls2}）")
+            # 整页重新加载（模拟刷新/重开），应从 LS 恢复到第3批
+            await open_formula(pg)
+            btn3 = await read_formula_btn(pbig["subj"], pbig["name"])
+            check(btn3 is not None and "第3/" in btn3["label"] and btn3["batch"] == "2",
+                  f"刷新后从 LS 恢复到第3批 {btn3}")
+            await pg.screenshot(path=os.path.join(SHOT, "formula-desktop-persist.png"))
+            # 越界值（题量减少/旧脏数据）→ 安全回第1批
+            await pg.evaluate("""(a)=>{const o={};o[a.subj+'::'+a.name]=999;localStorage.setItem(a.k,JSON.stringify(o));}""",
+                             {"k": ls_key, "subj": pbig["subj"], "name": pbig["name"]})
+            await open_formula(pg)
+            btnBad = await read_formula_btn(pbig["subj"], pbig["name"])
+            check(btnBad is not None and "第1/" in btnBad["label"] and btnBad["batch"] == "0",
+                  f"越界批次值安全回第1批 {btnBad}")
+            # 非法 JSON → 降级空存储，按钮正常渲染、不崩
+            await pg.evaluate("(k)=>localStorage.setItem(k,'not-json')", ls_key)
+            await open_formula(pg)
+            btnDirty = await read_formula_btn(pbig["subj"], pbig["name"])
+            check(btnDirty is not None and bool(btnDirty["label"]) and "第1/" in btnDirty["label"],
+                  f"非法 LS 降级内存且按钮正常 {btnDirty}")
+            await pg.evaluate("(k)=>localStorage.removeItem(k)", ls_key)
+        else:
+            log(True, "当前高数 tab 无 >=61 道公式，跳过持久化刷新断言")
+
         # 小公式（1~20 道）不分批：按钮无批次、标题无“批”、题数=总数
         await open_formula(pg)
         small = await find_formula_btn(1, 20)
