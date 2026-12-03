@@ -508,7 +508,7 @@
     filters: normalizeFilters(load('gxzsb.filters', null)),
     formulaTab: "高等数学",
     searchQ: "",
-    formulaBatch: {},   // 公式专练分批记忆：key=subj::name -> 下一批 index（仅内存，不持久化）
+    formulaBatch: {},   // 公式专练分批记忆：key=subj::name -> 下一批 index；启动时从独立 LS gxzsb.formulaBatch.v1 恢复（V5.3.4，仅公式外层 UI 状态）
   };
 
   /* ========== 云端进度同步 ========== */
@@ -3998,7 +3998,27 @@ function ensureExplain(q) {
 
   const FORMULA_BATCH = 20;        // 公式专练每批题数（手机端单卷节奏）
   const FORMULA_MAX_IDS = 200;     // 单公式关联题安全上限（按相关度排序后保留）
+  const FORMULA_BATCH_LS_KEY = "gxzsb.formulaBatch.v1"; // 公式批次进度独立存储（仅公式外层 UI 状态，不碰题库/会话缓存）
   let _formulaLinkCache = null;
+  // 公式批次进度持久化：独立 key + schema 校验 + 静默降级；任何异常都回退纯内存，绝不影响题库/做题主链路
+  function loadFormulaBatchStore() {
+    try {
+      const raw = localStorage.getItem(FORMULA_BATCH_LS_KEY);
+      if (raw == null) return {};
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+      const out = {};
+      Object.keys(obj).forEach(function (k) {
+        const v = obj[k];
+        if (typeof k === "string" && k.indexOf("::") >= 0 && Number.isInteger(v) && v >= 0) out[k] = v;
+      });
+      return out;
+    } catch (e) { return {}; }
+  }
+  function persistFormulaBatch() {
+    try { localStorage.setItem(FORMULA_BATCH_LS_KEY, JSON.stringify(state.formulaBatch || {})); } catch (e) {}
+  }
+  try { Object.assign(state.formulaBatch, loadFormulaBatchStore()); } catch (e) {}
   function formulaNorm(s) {
     return String(s == null ? "" : s).toLowerCase()
       .replace(/[（）()\s\/、，,。.;；:：·\-—_"'“”‘’\[\]{}<>]/g, "");
@@ -4188,6 +4208,7 @@ function ensureExplain(q) {
         : "公式专练 · " + name;
       startSession({ ids: ids, title: title });
       state.formulaBatch[key] = bi + 1;  // 记忆下一批；末批后由 formulaBatchInfo/此处取模回 0
+      persistFormulaBatch();             // V5.3.4 持久化到独立 LS，刷新/重开不丢批次进度
       return;
     }
     const pool = Q.filter(function (q) { return q.subject === subj; });
@@ -5061,7 +5082,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.3"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.4"}</div>
       </div>
     `;
   }
