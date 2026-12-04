@@ -13,6 +13,7 @@
     "test:english-guard": "node scripts/test-english-guard.js",
     "audit:exam": "node scripts/audit-exam.js",
     "smoke:e2e": "python3 tests/e2e/render-regression.py",
-    "smoke:exam": "python3 tests/e2e/exam-empty-smoke.py"
+    "smoke:exam": "python3 tests/e2e/exam-empty-smoke.py",
+    "verify:online:vocab": "python3 tests/e2e/online-vocab-exam-policy-smoke.py"
   }
 }
