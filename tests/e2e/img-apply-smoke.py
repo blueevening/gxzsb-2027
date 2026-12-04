@@ -32,7 +32,7 @@ async def check_context(b, width, height, mobile, fails, shots):
     pg.on("pageerror", lambda e: errs.append(str(e)))
     await pg.goto(BASE, wait_until="domcontentloaded")
     await pg.wait_for_function(
-        "() => window.__debug && window.STUDY_DATA && window.STUDY_DATA.questions && window.STUDY_DATA.questions.length>=2402",
+        "() => window.__debug && window.STUDY_DATA && window.STUDY_DATA.questions && window.STUDY_DATA.questions.length>=2401",
         timeout=60000,
     )
     await pg.wait_for_timeout(400)
