@@ -105,6 +105,17 @@ python3 tests/e2e/exam-random-history-smoke.py
 
 可用 `GXZSB_BASE=https://blueevening.github.io/gxzsb-2027/index.html` 指向线上站点做发版后验证。
 
+## 线上发版后复验（默认打 GitHub Pages，含弱网重试）
+
+```bash
+# V5.3.7 #28 词汇模考策略：冷启动基线 / 高正确率 relax 组卷 / 移动深色 #1e1e1e / 无 pageerror
+npm run verify:online:vocab
+# 等价于：python3 tests/e2e/online-vocab-exam-policy-smoke.py
+# 改打本地：GXZSB_BASE=http://127.0.0.1:8194/index.html python3 tests/e2e/online-vocab-exam-policy-smoke.py
+```
+
+该脚本默认访问线上站点（180s 等待 + 3 次重试），用于合并部署后确认线上行为；它不进入 CI（CI 无浏览器）。
+
 ## Node 侧回归（已并入 `npm run check` 与 CI）
 
 - `npm run test:mathhtml`：mathHtml 占位符保护 + 数学下标/分数输出级断言（`scripts/test-mathhtml-blank.js`）。
