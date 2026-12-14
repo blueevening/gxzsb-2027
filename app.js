@@ -67,7 +67,7 @@
     计算机网络基础: { cls: "sc-net", short: "计网", color: "#06B6D4", group: "major", score: 100, order: 5 },
   };
 
-  const EXAM_DAY = new Date("2027-04-24T09:00:00+08:00");
+  const EXAM_DAY = new Date("2027-04-17T09:00:00+08:00");
   const LS = {
     attempts: "gxzsb.a3",
     wrong: "gxzsb.w3",
@@ -4593,7 +4593,7 @@ function ensureExplain(q) {
       </div>
       <div class="card">
         <strong>考试时间</strong>
-        <p class="muted" style="font-size:13px;margin-top:8px">2027 年 4 月 24–25 日</p>
+        <p class="muted" style="font-size:13px;margin-top:8px">2027 年 4 月 17–18 日</p>
       </div>
       <button class="btn btn-primary btn-block" data-nav="schools" type="button" style="margin-bottom:12px">🏫 招生院校查询（28所·含51大类对口标记）</button>
       <div class="disclaimer">公共课和专业课分开复习更高效。</div>
@@ -5235,7 +5235,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.24"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.25"}</div>
       </div>
     `;
   }
