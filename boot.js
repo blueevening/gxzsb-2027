@@ -1,16 +1,15 @@
-/* gxzsb boot v360 — 登录优先加载管理器
-   体验：打开即见登录界面（表单可输入），题库数据在登录后/浏览时后台静默加载。
+/* gxzsb boot v361 — 资源加载管理器
    流程：
-     ① 渲染首帧：未登录 → 登录壳（可输入，提交前轻提示"正在初始化登录组件"）；
-                  已登录 → 品牌加载页（logo + 进度条）。
-     ② PHASE1 加载登录最小依赖 supabase + sb-config → 注入 app.js，登录页立即可操作。
-     ③ PHASE2 后台静默加载 9 个数据脚本 → 全部就绪后置 GXZSB_DATA_READY=true
+     ① 首帧品牌加载态；app.js 注入后按登录态渲染：未登录且未主动免登 → 登录页，
+        已点「先逛逛」的游客 / 已登录用户 → 首页。
+     ② PHASE1 加载登录最小依赖 sb-config → 注入 app.js，登录页立即可操作；supabase SDK 后台异步加载。
+     ③ PHASE2 进入主界面后后台静默加载题库数据脚本 → 就绪后置 GXZSB_DATA_READY=true
                并派发 gxzsb:data-ready，app.js 据此重建题库快照并重渲染。
-   失败：必选脚本失败给出重试卡片；supabase 失败仅降级登录，不阻塞主流程。 */
+   失败：必选脚本失败给出重试卡片；supabase 失败仅降级登录，不阻塞主流程（仍可免登进入）。 */
 (function () {
   "use strict";
 
-  var V = "5.3.25";          // 与 index.html 的版本号保持一致
+  var V = "5.3.26";          // 与 index.html 的版本号保持一致
   try { window.V = V; } catch (e) {}
 
   /* 自动刷新：仅当版本号比本地记录的新时刷新一次（避免旧缓存反复刷新死循环） */
@@ -164,20 +163,6 @@
 
   function $(id) { return document.getElementById(id); }
 
-  /* 登录态：supabase 把 session 持久化为 localStorage 的 "sb-*-auth-token" */
-  function isLoggedIn() {
-    try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") > 0) {
-          var raw = localStorage.getItem(k);
-          if (raw && raw !== "null") return true;
-        }
-      }
-    } catch (e) {}
-    return false;
-  }
-
   /* ---------- 加载页进度 ---------- */
   function setProgress(done, total) {
     var pct = total ? Math.round(done / total * 100) : 0;
@@ -226,89 +211,14 @@
     if (t) t.classList.add("is-hide");
   }
 
-  /* 登录壳阶段：拦截登录/注册等需 supabase 的点击，提示初始化中；
-     但「开始刷题」(游客) 与「展开登录表单」纯前端可用，不阻塞 */
-  function blockClick(e) {
-    var actEl = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
-    if (!actEl) return;
-    var act = actEl.getAttribute("data-act");
-    // 展开/折叠登录表单：纯 DOM 操作，立即生效
-    if (act === "boot-show-login") {
-      e.preventDefault();
-      e.stopPropagation();
-      var f = $("bootLoginForm");
-      var link = $("bootShowLogin");
-      if (f) {
-        f.hidden = !f.hidden;
-        if (link) link.textContent = f.hidden ? "登录同步进度 →" : "收起登录";
-      }
-      return;
-    }
-    // 开始刷题（游客）：立即可用，不依赖 supabase
-    if (act === "boot-guest") {
-      e.preventDefault();
-      e.stopPropagation();
-      try { localStorage.setItem("gxzsb.guest", "1"); } catch (e2) {}
-      var app = $("app");
-      if (app) app.innerHTML = '<div class="boot" style="padding-top:40vh;text-align:center;opacity:.5">⟳</div>';
-      return;
-    }
-    // 其余需 supabase 的操作：短暂提示
-    e.preventDefault();
-    e.stopPropagation();
-    toast("正在初始化登录组件，请稍候…");
-  }
-  function unblockClick() {
-    document.removeEventListener("click", blockClick, true);
-  }
-
-  /* 游客标志：曾选择「开始刷题」的用户，刷新后直接进首页，不再被登录壳拦截 */
-  function isGuestFlag() {
-    try { return localStorage.getItem("gxzsb.guest") === "1"; } catch (e) { return false; }
-  }
-
-  /* 首屏落地壳：大「开始刷题」按钮为核心 CTA，登录表单默认折叠（点「登录同步」才展开） */
-  function loginShellHtml() {
-    return '<div class="landing-wrap">' +
-      '<div class="landing-hero">' +
-        '<div class="logo">⚡</div>' +
-        '<div class="name">广西专升本练习</div>' +
-        '<div class="sub">2027 备考 · 数学 / 英语 / 电工 / C语言 / 网络</div>' +
-      '</div>' +
-      '<button type="button" class="landing-cta" data-act="boot-guest">' +
-        '<span class="landing-cta-main">开始刷题</span>' +
-        '<span class="landing-cta-sub">无需登录 · 进度自动保存到本机</span>' +
-      '</button>' +
-      '<button type="button" class="landing-login-link" data-act="boot-show-login" id="bootShowLogin">登录同步进度 →</button>' +
-      '<div class="landing-login-form" id="bootLoginForm" hidden>' +
-        '<div class="login-tabs" role="tablist">' +
-          '<button type="button" class="is-on" role="tab" aria-selected="true" data-act="boot-login">登录</button>' +
-          '<button type="button" role="tab" aria-selected="false" data-act="boot-register">注册</button>' +
-        '</div>' +
-        '<div class="card" style="padding:20px">' +
-          '<div class="login-field"><label for="bootLoginEmail">邮箱</label>' +
-          '<input id="bootLoginEmail" type="email" placeholder="your@email.com" autocomplete="email" /></div>' +
-          '<div class="login-field"><label for="bootLoginPwd">密码</label>' +
-          '<input id="bootLoginPwd" type="password" placeholder="至少6位" autocomplete="current-password" /></div>' +
-          '<button type="button" class="login-submit" data-act="boot-submit">登录</button>' +
-          '<div class="login-msg" id="bootLoginMsg"></div>' +
-        '</div>' +
-      '</div>' +
-    '</div>';
-  }
-
-  /* 首帧：有登录态或游客标志→极简小转圈（静默加载）；新用户→落地壳（大刷题按钮） */
+  /* 首帧：统一品牌加载态；app.js 注入后按登录态渲染登录页（未登录且未免登）或首页（游客/已登录）。
+     登录表单与「先逛逛」免登入口统一由 app.js 的 viewLogin 管理，避免两套登录 UI 与事件处理冲突。 */
   function shell() {
     document.body.classList.add("boot-loading");
     var app = $("app");
     if (app) {
-      if (isLoggedIn() || isGuestFlag()) {
-        app.innerHTML = '<div class="boot" style="padding-top:40vh;text-align:center;opacity:.5">⟳</div>';
-      } else {
-        app.innerHTML = loginShellHtml();
-      }
+      app.innerHTML = '<div class="boot" style="padding-top:40vh;text-align:center;opacity:.5">⟳</div>';
     }
-    document.addEventListener("click", blockClick, true);
   }
 
   /* 加载单个脚本：下载成功后校验其定义的全局键，防「假成功」（如 SW 兜底返回 HTML） */
@@ -382,7 +292,6 @@
     if (cfgFail) { toastFail([cfgFail]); return; }
 
     // 立即注入 app.js，页面开始渲染
-    unblockClick();
     toastDone();
     document.body.classList.remove("boot-loading");
     injectAppJs();

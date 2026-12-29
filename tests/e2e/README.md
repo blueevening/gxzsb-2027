@@ -15,6 +15,19 @@ python3 -m playwright install chromium
 # 若 Chromium 不在 /usr/local/bin/chromium，可在脚本 launch 处改为本机路径，或设置环境变量 GXZSB_BASE 指向已部署站点。
 ```
 
+## 登录墙与游客态（V5.3.26 起）
+
+未登录且未主动免登时，站点先显示登录页；点「免登录进入，先逛逛」后写入
+`gxzsb.guest=1`，之后刷新/直达内页都不再弹登录，登录入口在「我的」页。
+
+- 登录流程本身用 `login-gate-smoke.py` 验证（干净 localStorage，默认连 8194）。
+- 其余冒烟脚本默认假设已进入应用。可用游客态服务器在注入 `gxzsb.guest=1` 的同时提供静态文件：
+
+```bash
+python3 tests/e2e/serve-guest.py 8195
+GXZSB_BASE=http://127.0.0.1:8195/index.html python3 tests/e2e/render-regression.py
+```
+
 ## 运行
 
 ```bash
@@ -32,6 +45,9 @@ python3 tests/e2e/exam-review-smoke.py
 
 # english-full 模考：移动端 390 宽答题页/报告页无横向溢出
 python3 tests/e2e/exam-empty-mobile.py
+
+# 登录墙：新用户先到登录页、免登后不再弹、我的页游客登录入口（桌面+移动截图）
+python3 tests/e2e/login-gate-smoke.py
 
 # 离线 SW：install 预缓存 20 个核心文件，断网新开页面仍可加载题库并进入练习
 python3 tests/e2e/offline-smoke.py

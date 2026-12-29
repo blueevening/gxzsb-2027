@@ -75,9 +75,9 @@ async def main():
         log(offline["q"] >= 2391 and offline["hasApp"], f"离线新页面从 SW 缓存加载题库（{offline['q']} 题，app 已渲染）")
         if not (offline["q"] >= 2391 and offline["hasApp"]): fails.append("离线新页题库不可用")
 
-        # 离线进入英语练习
+        # 离线进入英语练习（V5.3.26 起免登入口为登录页的 [data-act="guest"]，旧 boot-guest 兼容保留）
         try:
-            guest = pg2.locator('[data-act="boot-guest"]')
+            guest = pg2.locator('[data-act="boot-guest"], [data-act="guest"]')
             if await guest.count():
                 await guest.first.click(timeout=3000); await pg2.wait_for_timeout(1200)
         except Exception: pass
