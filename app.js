@@ -34,9 +34,14 @@
     }
   }
   initSb();
-  /* supabase SDK 后台异步加载完成后重建 sb（boot.js 先注入 app.js，后加载 SDK） */
-  window.addEventListener("gxzsb:sb-ready", function () { initSb(); });
-  window.addEventListener("gxzsb:sb-unavailable", function () { /* 静默降级为本地模式 */ });
+  /* supabase SDK 后台异步加载完成后重建 sb（boot.js 先注入 app.js，后加载 SDK）；
+     就绪后补做一次会话恢复，修复 app.js 首次执行时 sb 尚为 null、登录态无法恢复的竞态 */
+  window.addEventListener("gxzsb:sb-ready", function () { initSb(); restoreAuth(); });
+  window.addEventListener("gxzsb:sb-unavailable", function () {
+    /* SDK 加载失败：解除会话恢复等待；未登录用户仍可在登录页点「先逛逛」进入游客模式 */
+    state.authLoading = false;
+    render();
+  });
 
   /* 题库快照：app.js 先于数据就绪注入（登录页不依赖数据），
      数据后台静默加载完成后由 gxzsb:data-ready 重建 */
@@ -662,6 +667,25 @@
     return (state.user && !state.user.isGuest && sb) ? state.user : null;
   }
 
+  /* 游客免登标记：用户在登录页主动点「先逛逛」后写入，持久化后刷新/直达内页都不再弹登录 */
+  function isGuestFlag() {
+    try { return localStorage.getItem("gxzsb.guest") === "1"; } catch (e) { return false; }
+  }
+
+  /* 本地是否存在 supabase 会话令牌（同步预判）：已登录用户刷新时先显示恢复加载态，避免闪到登录页 */
+  function hasStoredAuthToken() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") > 0) {
+          var v = localStorage.getItem(k);
+          if (v && v !== "null") return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function gatherLocal() {
     const out = { _v: 1 };
     Object.keys(SYNC_FIELDS).forEach((f) => { out[f] = state[f]; });
@@ -1150,6 +1174,7 @@
       if (!state.user || state.user.isGuest) return;
       try { if (sb) sb.auth.signOut(); } catch (e) {}
       state.user = null;
+      try { localStorage.removeItem("gxzsb.guest"); } catch (e) {}
       stopRealtime();
       toastLite("闲置超过 2 小时，已自动退出登录");
       go("login");
@@ -5059,7 +5084,8 @@ function ensureExplain(q) {
           <button type="submit" class="login-submit" data-act="${mode==='login'?'do-login':'do-register'}">${mode==='login'?'登录':'注册'}</button>
           <div id="loginMsg" class="login-msg"></div>
         </form>
-        <button type="button" class="login-guest" data-act="guest">先逛逛，稍后登录</button>
+        <button type="button" class="login-guest" data-act="guest">免登录进入，先逛逛</button>
+        <div class="login-guest-tip">进度保存在本机，之后可在「我的」页面登录并云端同步</div>
       </div>
     `;
   }
@@ -5163,12 +5189,15 @@ function ensureExplain(q) {
     const favN = Object.keys(state.fav || {}).filter((k) => state.fav[k]).length;
     const todayDone = todayDoneCount();
     const nick = load("gxzsb.nick", "专升本备考人");
+    const meUser = activeUser();
+    const meSub = meUser ? esc(meUser.email || "已登录，进度云端同步") : "游客模式 · 进度仅保存在本机";
 
     return `
       <div class="me-page">
       <div class="card me-hero" style="text-align:center;padding:20px 16px;margin-bottom:16px">
         <div class="me-avatar">${nick[0] || "学"}</div>
         <div style="font-size:16px;font-weight:bold">${esc(nick)}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${meSub}</div>
       </div>
 
       ${buildWeekChart()}
@@ -5223,10 +5252,16 @@ function ensureExplain(q) {
             }).join("")}
           </div>
         </div>
+        ${meUser ? `
         <button class="row-item" data-act="logout" type="button">
           <span class="ri-main"><span class="ri-label">退出登录</span></span>
           <span class="ri-chevron">›</span>
-        </button>
+        </button>` : `
+        <button class="row-item" data-nav="login" type="button">
+          <span class="ri-main"><span class="ri-label">登录 / 注册</span>
+          <span class="muted" style="display:block;font-size:12px;margin-top:2px">登录后学习进度可云端同步、换设备不丢失</span></span>
+          <span class="ri-chevron">›</span>
+        </button>`}
 
         <div class="danger-group">
           <button class="row-item" data-act="reset-study" type="button">
@@ -5235,7 +5270,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.25"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.26"}</div>
       </div>
     `;
   }
@@ -6531,13 +6566,29 @@ function formulaFilter() {
       app.innerHTML = viewLogin();
       hideNav(); bindEvents(); return;
     }
-    // 数据未就绪也直接渲染首页（空数据），后台加载完自动刷新
-    // 不再卡住转圈
-    // P0-1：免登为默认逻辑 —— 未登录不再强制登录墙，直接以游客身份进首页；
-    // 登录入口收敛为首页「登录同步」按钮/弹窗，进度本地保存、登录仅做云端备份
-    if (sb && !state.user && route !== "login") {
-      state.user = { isGuest: true };
-      try { localStorage.setItem("gxzsb.guest", "1"); } catch (e) {}
+    // 数据未就绪也直接渲染首页（空数据），后台加载完自动刷新，不再卡住转圈
+    // V5.3.26 登录入口策略：打开站点先显示登录页；用户主动点「先逛逛」后写 guest 标记，
+    // 之后刷新/直达任意内页都以游客进入、不再自动弹登录；想登录可在「我的」页进入。
+    // 已登录用户（含会话恢复中）正常放行；会话令牌恢复期间显示轻量加载，避免闪登录页。
+    if (route !== "login" && !state.user) {
+      if (isGuestFlag()) {
+        state.user = { isGuest: true };
+      } else if (hasStoredAuthToken() && state.authLoading) {
+        app.innerHTML = '<div style="min-height:50vh;display:grid;place-items:center;color:var(--text-sub,#6B7280);font-size:14px">正在恢复登录状态…</div>';
+        hideNav();
+        return;
+      } else {
+        // replaceState 同步地址栏但不触发 hashchange，避免登录页被二次 render、入场动画重播；
+        // 同时替换掉被拦截的内页历史条目，用户按返回不会又回到登录墙
+        if (location.hash !== "#/login") {
+          try { history.replaceState(null, "", "#/login"); }
+          catch (e) { location.hash = "#/login"; }
+        }
+        state.route = "login";
+        app.innerHTML = viewLogin();
+        hideNav();
+        return;
+      }
     }
     try {
       if (route === "bank") app.innerHTML = viewBank();
@@ -8139,8 +8190,11 @@ function formulaFilter() {
     Q_BY_ID = new Map(Q.map((q) => [q.id, q]));
     _subjTotalCache = null;  // 题库加载完，清空科目总数缓存
     restoreSession();
-    render();
-    ensureExamTimer();
+    // 登录页不依赖题库，此时重绘会清空用户正在输入的账号密码；登录成功后会自行 render
+    if (state.route !== "login") {
+      render();
+      ensureExamTimer();
+    }
   });
   // 竞态修复：app.js 加载时数据可能已经就绪（boot.js 先加载完），
   // 但 data-ready 事件是在监听器注册前触发的，事件丢了，Q 就一直是空的。
@@ -8170,28 +8224,53 @@ function formulaFilter() {
     }
   });
   // 恢复游客模式：曾选择“先逛逛”的用户，刷新后仍保持游客，不再被弹回登录页
-  var _guestFlag = false;
-  try { _guestFlag = localStorage.getItem("gxzsb.guest") === "1"; } catch (e) {}
+  var _guestFlag = isGuestFlag();
   if (_guestFlag) state.user = { isGuest: true };
-  // 恢复Supabase session
-  if (sb) {
+  // 恢复 Supabase session；SDK 尚未就绪时由 gxzsb:sb-ready 事件触发 restoreAuth
+  var _authRestoreStarted = false;
+  function restoreAuth() {
+    if (!sb || _authRestoreStarted) return;
+    _authRestoreStarted = true;
+    state.authLoading = true;
     sb.auth.getSession().then(function(res) {
       state.authLoading = false;
-      if (res.data.session) {
+      if (res.data && res.data.session) {
         state.user = res.data.session.user;
         pullAndMerge().then(subscribeRealtime);
-      } else if (!_guestFlag) {
-        state.user = null;
+        render();
+        resetIdleTimer();
+        maybeResumePractice();
+      } else {
+        if (!isGuestFlag()) state.user = null;
+        // 已停留在登录页时不重绘，避免清空用户正在输入的邮箱/密码；内页则由守卫跳到登录页
+        if (state.route !== "login") render();
+        resetIdleTimer();
       }
-      render();
-      resetIdleTimer();
+    }).catch(function () {
+      state.authLoading = false;
+      if (!isGuestFlag()) state.user = null;
+      if (state.route !== "login") render();
     });
-  } else {
-    state.authLoading = false;
   }
-  // 恢复上次答题
+  if (sb) restoreAuth();
+  // 兜底：SDK 长时间未就绪时解除恢复等待，避免本地有令牌的用户一直停在加载页
+  setTimeout(function () {
+    if (state.authLoading && !state.user) {
+      state.authLoading = false;
+      render();
+    }
+  }, 12000);
+  // 恢复上次答题：仅在已放行（登录/游客）时自动跳转，避免新用户被登录页拦截时改写 hash
   var restored = restoreSession();
-  if (restored && !location.hash) { location.hash = "#/practice"; }
+  function canEnterAppNow() {
+    return !!state.user || isGuestFlag();
+  }
+  function maybeResumePractice() {
+    if (restored && !location.hash && canEnterAppNow()) {
+      location.hash = "#/practice";
+    }
+  }
+  maybeResumePractice();
   render();
   ensureExamTimer();
 
