@@ -5256,12 +5256,8 @@ function ensureExplain(q) {
         <button class="row-item" data-act="logout" type="button">
           <span class="ri-main"><span class="ri-label">退出登录</span></span>
           <span class="ri-chevron">›</span>
-        </button>` : `
-        <button class="row-item" data-nav="login" type="button">
-          <span class="ri-main"><span class="ri-label">登录 / 注册</span>
-          <span class="muted" style="display:block;font-size:12px;margin-top:2px">登录后学习进度可云端同步、换设备不丢失</span></span>
-          <span class="ri-chevron">›</span>
-        </button>`}
+        </button>` : ""}
+        <!-- 游客的登录/注册入口统一保留在上方云同步卡片「去登录同步」，此处不再重复渲染 -->
 
         <div class="danger-group">
           <button class="row-item" data-act="reset-study" type="button">
@@ -5270,7 +5266,7 @@ function ensureExplain(q) {
           </button>
         </div>
 
-        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.26"}</div>
+        <div style="padding:12px 0 0;text-align:center;font-size:12px;color:var(--text-sub)">版本 v${window.V || "5.3.27"}</div>
       </div>
     `;
   }

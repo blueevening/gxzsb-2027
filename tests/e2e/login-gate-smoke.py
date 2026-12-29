@@ -83,18 +83,20 @@ async def run_desktop(b):
     await pg.evaluate("() => { location.hash = '#/me'; }")
     await pg.wait_for_selector(".me-page", timeout=10000)
     await pg.wait_for_timeout(400)
-    login_row = await pg.locator(".me-page .row-item[data-nav='login']").count()
+    sync_login = await pg.locator(".sync-guest [data-nav='login']").count()
+    dup_row = await pg.locator(".me-page .row-item[data-nav='login']").count()
     logout_btn = await pg.locator(".me-page [data-act='logout']").count()
-    log("我的页游客显示「登录/注册」入口", login_row >= 1)
+    log("我的页上方同步卡片有「去登录同步」入口", sync_login >= 1)
+    log("设置列表不再重复渲染登录/注册行", dup_row == 0)
     log("我的页游客不显示「退出登录」", logout_btn == 0)
     await blur_focus(pg)
     await pg.screenshot(path=os.path.join(SHOT, "login-gate-me-guest-desktop.png"))
-    await pg.locator(".me-page .row-item[data-nav='login']").scroll_into_view_if_needed()
+    await pg.locator(".sync-guest [data-nav='login']").scroll_into_view_if_needed()
     await pg.wait_for_timeout(400)
-    await pg.screenshot(path=os.path.join(SHOT, "login-gate-me-loginrow-desktop.png"))
+    await pg.screenshot(path=os.path.join(SHOT, "login-gate-me-loginentry-desktop.png"))
 
-    # 5) 点登录入口回到登录页
-    await pg.click(".me-page .row-item[data-nav='login']")
+    # 5) 点上方登录入口回到登录页
+    await pg.click(".sync-guest [data-nav='login']")
     await wait_login(pg)
     h2 = await pg.evaluate("() => location.hash")
     log("我的页登录入口跳到登录页（hash=%s）" % h2, h2 == "#/login")
@@ -134,15 +136,15 @@ async def run_mobile(b):
     still_login = await pg.locator(".login-wrap").count()
     log("游客访问 #/wrong 不再被拦回登录页", still_login == 0)
 
-    # 4) 我的页截图（顶部 + 登录入口行）
+    # 4) 我的页截图（顶部 + 上方同步卡片登录入口）
     await pg.evaluate("() => { location.hash = '#/me'; }")
     await pg.wait_for_selector(".me-page", timeout=10000)
     await pg.wait_for_timeout(600)
     await blur_focus(pg)
     await pg.screenshot(path=os.path.join(SHOT, "login-gate-me-guest-mobile.png"))
-    await pg.locator(".me-page .row-item[data-nav='login']").scroll_into_view_if_needed()
+    await pg.locator(".sync-guest [data-nav='login']").scroll_into_view_if_needed()
     await pg.wait_for_timeout(400)
-    await pg.screenshot(path=os.path.join(SHOT, "login-gate-me-loginrow-mobile.png"))
+    await pg.screenshot(path=os.path.join(SHOT, "login-gate-me-loginentry-mobile.png"))
 
     log("移动流程无严重 JS 错误" + ("：" + errs[:2] if errs else ""), not errs)
     await ctx.close()
